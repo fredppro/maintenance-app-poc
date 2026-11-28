@@ -30,8 +30,8 @@ import {
   setActiveSiteCookie,
 } from "@/lib/tenant-context";
 import {
+  equipmentCreateSchema,
   equipmentIdSchema,
-  equipmentSchema,
   equipmentUpdateSchema,
   inventoryItemSchema,
   inventoryMovementSchema,
@@ -49,6 +49,108 @@ import {
 } from "./reminders";
 
 const DAY_MS = 86_400_000;
+
+type MaintenancePointInput = z.infer<typeof maintenancePointSchema>;
+type EquipmentPointTransaction = Pick<
+  TenantDb,
+  "equipmentMaintenancePoint" | "equipmentPointChecklistItem"
+>;
+
+async function syncMaintenancePointDefinitions(
+  tx: EquipmentPointTransaction,
+  equipmentId: string,
+  organizationId: string,
+  points: MaintenancePointInput[],
+) {
+  const existing = await tx.equipmentMaintenancePoint.findMany({
+    where: { equipmentId, organizationId, isActive: true },
+    select: { id: true, name: true },
+  });
+  const existingIds = new Set(existing.map((point) => point.id));
+  const activeByName = new Map(
+    existing.map((point) => [point.name.toLowerCase(), point.id]),
+  );
+  const normalizedPoints: MaintenancePointInput[] = [];
+  for (const point of points) {
+    if (point.id) {
+      normalizedPoints.push(point);
+      continue;
+    }
+    const sameNameId = activeByName.get(point.name.toLowerCase()) ??
+      (await tx.equipmentMaintenancePoint.findFirst({
+        where: { equipmentId, organizationId, name: point.name, isActive: false },
+        select: { id: true },
+      }))?.id ?? null;
+    normalizedPoints.push(sameNameId ? { ...point, id: sameNameId } : point);
+  }
+  const incomingIds = new Set(
+    normalizedPoints.flatMap((point) => point.id ? [point.id] : []),
+  );
+  const unknownId = [...incomingIds].find((id) => !existingIds.has(id));
+  if (unknownId) {
+    throw new Error("Maintenance point not found in the active organization");
+  }
+
+  const removedIds = existing
+    .map((point) => point.id)
+    .filter((id) => !incomingIds.has(id));
+  if (removedIds.length > 0) {
+    await tx.equipmentPointChecklistItem.updateMany({
+      where: {
+        pointId: { in: removedIds },
+        organizationId,
+        isActive: true,
+      },
+      data: { isActive: false },
+    });
+    await tx.equipmentMaintenancePoint.updateMany({
+      where: { id: { in: removedIds }, equipmentId, organizationId },
+      data: { isActive: false },
+    });
+  }
+
+  for (const [sortOrder, point] of normalizedPoints.entries()) {
+    const saved = point.id
+      ? await tx.equipmentMaintenancePoint.update({
+          where: { id: point.id, organizationId },
+          data: {
+            name: point.name,
+            description: point.description ?? null,
+            sortOrder,
+            isActive: true,
+          },
+        })
+      : await tx.equipmentMaintenancePoint.create({
+          data: {
+            equipmentId,
+            organizationId,
+            name: point.name,
+            description: point.description ?? null,
+            sortOrder,
+          },
+        });
+
+    await tx.equipmentPointChecklistItem.updateMany({
+      where: {
+        pointId: saved.id,
+        organizationId,
+        isActive: true,
+      },
+      data: { isActive: false },
+    });
+    if (point.checklistItems.length > 0) {
+      await tx.equipmentPointChecklistItem.createMany({
+        data: point.checklistItems.map((title, itemSortOrder) => ({
+          pointId: saved.id,
+          equipmentId,
+          organizationId,
+          title,
+          sortOrder: itemSortOrder,
+        })),
+      });
+    }
+  }
+}
 
 async function dispatchTaskNotificationsAfterSave(
   organizationId: string,
@@ -173,75 +275,6 @@ export async function getMaintenancePoints(equipmentId: string) {
     },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
-}
-
-export async function saveMaintenancePoint(
-  equipmentId: string,
-  data: {
-    id?: string | null;
-    name: string;
-    description?: string | null;
-    checklistItems: string[];
-  },
-) {
-  const { db, organizationId, siteId } = await getTenantContext("manageMaintenance");
-  const id = equipmentIdSchema.parse(equipmentId);
-  const input = maintenancePointSchema.parse(data);
-  const equipment = await db.equipment.findFirst({
-    where: { id, organizationId, siteId },
-    select: { id: true },
-  });
-  if (!equipment) throw new Error("Equipment not found in the active site");
-
-  const point = await db.transaction(async (tx) => {
-    const existing = input.id
-      ? await tx.equipmentMaintenancePoint.findFirst({
-          where: {
-            id: input.id,
-            equipmentId: id,
-            organizationId,
-            isActive: true,
-          },
-          select: { id: true },
-        })
-      : null;
-    if (input.id && !existing) {
-      throw new Error("Maintenance point not found in the active organization");
-    }
-
-    const saved = existing
-      ? await tx.equipmentMaintenancePoint.update({
-          where: { id: existing.id, organizationId },
-          data: { name: input.name, description: input.description ?? null },
-        })
-      : await tx.equipmentMaintenancePoint.create({
-          data: {
-            equipmentId: id,
-            organizationId,
-            name: input.name,
-            description: input.description ?? null,
-          },
-        });
-
-    await tx.equipmentPointChecklistItem.updateMany({
-      where: { pointId: saved.id, organizationId, isActive: true },
-      data: { isActive: false },
-    });
-    if (input.checklistItems.length > 0) {
-      await tx.equipmentPointChecklistItem.createMany({
-        data: input.checklistItems.map((title, sortOrder) => ({
-          pointId: saved.id,
-          equipmentId: id,
-          organizationId,
-          title,
-          sortOrder,
-        })),
-      });
-    }
-    return saved;
-  });
-  revalidatePath("/");
-  return point;
 }
 
 export async function getOperatingHourReadings(equipmentId: string) {
@@ -493,14 +526,19 @@ export async function addEquipment(data: {
   category?: string | null;
   imageFileId?: string | null;
   sectionId?: string | null;
+  maintenancePoints?: MaintenancePointInput[];
 }) {
   const { db, organizationId, siteId, siteName, userId } = await getTenantContext("manageMaintenance");
-  const input = equipmentSchema.parse(data);
+  const input = equipmentCreateSchema.parse(data);
+  const { maintenancePoints = [], ...equipmentInput } = input;
+  if (maintenancePoints.some((point) => point.id)) {
+    throw new Error("New equipment cannot reference existing maintenance points");
+  }
   await assertOwnFile(db, input.imageFileId, organizationId);
   const section = await assertSectionInSite(db, input.sectionId, organizationId, siteId);
 
   const createData = {
-    ...input,
+    ...equipmentInput,
     sectionId: section?.id ?? null,
     organizationId,
     siteId,
@@ -513,10 +551,21 @@ export async function addEquipment(data: {
     },
   };
   const imageFileId = input.imageFileId;
-  const equipment = imageFileId
+  const equipment = imageFileId || maintenancePoints.length > 0
     ? await db.transaction(async (tx) => {
-        await markStoredFileAttached(tx, imageFileId, organizationId);
-        return tx.equipment.create({ data: createData });
+        if (imageFileId) {
+          await markStoredFileAttached(tx, imageFileId, organizationId);
+        }
+        const created = await tx.equipment.create({ data: createData });
+        if (maintenancePoints.length > 0) {
+          await syncMaintenancePointDefinitions(
+            tx,
+            created.id,
+            organizationId,
+            maintenancePoints,
+          );
+        }
+        return created;
       })
     : await db.equipment.create({ data: createData });
   revalidatePath("/");
@@ -525,11 +574,17 @@ export async function addEquipment(data: {
 
 export async function updateEquipment(
   id: string,
-  data: { name?: string; category?: string | null; imageFileId?: string | null },
+  data: {
+    name?: string;
+    category?: string | null;
+    imageFileId?: string | null;
+    maintenancePoints?: MaintenancePointInput[];
+  },
 ) {
   const { db, organizationId, siteId } = await getTenantContext("manageMaintenance");
   const equipmentId = equipmentIdSchema.parse(id);
   const input = equipmentUpdateSchema.parse(data);
+  const { maintenancePoints, ...equipmentInput } = input;
   await assertOwnFile(db, input.imageFileId, organizationId);
 
   const previous = await db.equipment.findFirst({
@@ -539,17 +594,29 @@ export async function updateEquipment(
   if (!previous) throw new Error("Equipment not found");
 
   const imageFileId = input.imageFileId;
-  const equipment = imageFileId && imageFileId !== previous.imageFileId
+  const attachNewImage = imageFileId && imageFileId !== previous.imageFileId;
+  const equipment = attachNewImage || maintenancePoints !== undefined
     ? await db.transaction(async (tx) => {
-        await markStoredFileAttached(tx, imageFileId, organizationId);
-        return tx.equipment.update({
+        if (attachNewImage) {
+          await markStoredFileAttached(tx, imageFileId, organizationId);
+        }
+        const updated = await tx.equipment.update({
           where: { id: equipmentId, organizationId, siteId },
-          data: input,
+          data: equipmentInput,
         });
+        if (maintenancePoints !== undefined) {
+          await syncMaintenancePointDefinitions(
+            tx,
+            equipmentId,
+            organizationId,
+            maintenancePoints,
+          );
+        }
+        return updated;
       })
     : await db.equipment.update({
         where: { id: equipmentId, organizationId, siteId },
-        data: input,
+        data: equipmentInput,
       });
 
   if (

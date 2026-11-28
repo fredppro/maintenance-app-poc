@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createTaskSchema,
+  maintenancePointsSchema,
   maintenancePointSchema,
   updateTaskSchema,
 } from "./schemas";
@@ -136,6 +137,27 @@ describe("maintenance point checklist templates", () => {
         name: "Monthly inspection",
         checklistItems: ["", "x".repeat(301)],
       }).success,
+    ).toBe(false);
+  });
+
+  it("accepts multiple optional point definitions and rejects duplicate names or IDs", () => {
+    expect(
+      maintenancePointsSchema.parse([
+        { name: "Hydraulic line", checklistItems: [] },
+        { name: "Electrical cabinet", checklistItems: ["Inspect terminals"] },
+      ]),
+    ).toHaveLength(2);
+    expect(
+      maintenancePointsSchema.safeParse([
+        { id: "point-1", name: "Hydraulic line", checklistItems: [] },
+        { id: "point-1", name: "Electrical cabinet", checklistItems: [] },
+      ]).success,
+    ).toBe(false);
+    expect(
+      maintenancePointsSchema.safeParse([
+        { name: "Hydraulic line", checklistItems: [] },
+        { name: "hydraulic LINE", checklistItems: [] },
+      ]).success,
     ).toBe(false);
   });
 });

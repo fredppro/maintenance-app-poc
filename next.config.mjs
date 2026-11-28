@@ -20,6 +20,9 @@ function contentSecurityPolicy(isDev, frameAncestors = "'none'") {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: process.env.CONTAINER_BUILD === 'true' ? 'standalone' : undefined,
+  experimental: {
+    agentUpgrade: 'security',
+  },
   images: {
     unoptimized: true,
   },

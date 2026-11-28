@@ -174,6 +174,74 @@ describe("scheduler server actions", () => {
       }
     });
 
+    it("creates equipment, ordered points, and checklist definitions atomically", async () => {
+      vi.spyOn(prisma, "$transaction").mockImplementation(
+        (callback) => callback(prisma as never),
+      );
+      vi.spyOn(prisma.equipment, "create").mockResolvedValue({
+        id: "eq-with-points",
+      } as never);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findMany").mockResolvedValue([]);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findFirst").mockResolvedValue(null);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "create")
+        .mockResolvedValueOnce({ id: "point-1" } as never)
+        .mockResolvedValueOnce({ id: "point-2" } as never);
+      const checklistUpdate = vi
+        .spyOn(prisma.equipmentPointChecklistItem, "updateMany")
+        .mockResolvedValue({ count: 0 });
+      const checklistCreate = vi
+        .spyOn(prisma.equipmentPointChecklistItem, "createMany")
+        .mockResolvedValue({ count: 2 });
+
+      await addEquipment({
+        name: "Press with points",
+        maintenancePoints: [
+          {
+            name: "Hydraulic line",
+            description: null,
+            checklistItems: ["Inspect hose", "Check coupling"],
+          },
+          {
+            name: "Electrical cabinet",
+            checklistItems: [],
+          },
+        ],
+      });
+
+      expect(prisma.equipment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ name: "Press with points" }),
+        }),
+      );
+      expect(prisma.equipmentMaintenancePoint.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            equipmentId: "eq-with-points",
+            organizationId: "org-1",
+            name: "Hydraulic line",
+            sortOrder: 0,
+          }),
+        }),
+      );
+      expect(prisma.equipmentMaintenancePoint.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: "Electrical cabinet",
+            sortOrder: 1,
+          }),
+        }),
+      );
+      expect(checklistUpdate).toHaveBeenCalledTimes(2);
+      expect(checklistCreate).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ pointId: "point-1", title: "Inspect hose", sortOrder: 0 }),
+          expect.objectContaining({ pointId: "point-1", title: "Check coupling", sortOrder: 1 }),
+        ],
+      });
+    });
+
     it("claims a new equipment photo in the same transaction that links it", async () => {
       vi.spyOn(prisma, "$transaction").mockImplementation(
         (callback) => callback(prisma as never),
@@ -205,6 +273,87 @@ describe("scheduler server actions", () => {
       } finally {
         updateMock.mockRestore();
       }
+    });
+
+    it("updates and reorders point definitions without rewriting task checklist snapshots", async () => {
+      vi.spyOn(prisma, "$transaction").mockImplementation(
+        (callback) => callback(prisma as never),
+      );
+      vi.spyOn(prisma.equipment, "update").mockResolvedValue({
+        id: "eq-2",
+        name: "Press",
+      } as never);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findMany").mockResolvedValue([
+        { id: "point-1", name: "Hydraulic line" },
+        { id: "point-2", name: "Old point" },
+      ] as never);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findFirst").mockResolvedValue(null);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "update").mockResolvedValue({
+        id: "point-1",
+      } as never);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "create").mockResolvedValue({
+        id: "point-3",
+      } as never);
+      const pointUpdateMany = vi
+        .spyOn(prisma.equipmentMaintenancePoint, "updateMany")
+        .mockResolvedValue({ count: 1 });
+      vi.spyOn(prisma.equipmentPointChecklistItem, "updateMany").mockResolvedValue({
+        count: 1,
+      });
+      const checklistCreate = vi
+        .spyOn(prisma.equipmentPointChecklistItem, "createMany")
+        .mockResolvedValue({ count: 1 });
+      const taskChecklistUpdate = vi.spyOn(
+        prisma.maintenanceTaskChecklistItem,
+        "updateMany",
+      );
+
+      await updateEquipment("eq-2", {
+        name: "Press",
+        maintenancePoints: [
+          {
+            id: "point-1",
+            name: "Hydraulic line",
+            description: "Inspect the hose",
+            checklistItems: ["Inspect hose"],
+          },
+          {
+            name: "New point",
+            checklistItems: [],
+          },
+        ],
+      });
+
+      expect(prisma.equipment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { name: "Press" },
+        }),
+      );
+      expect(prisma.equipmentMaintenancePoint.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "point-1", organizationId: "org-1" },
+          data: expect.objectContaining({ sortOrder: 0, name: "Hydraulic line" }),
+        }),
+      );
+      expect(prisma.equipmentMaintenancePoint.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ sortOrder: 1, name: "New point" }),
+        }),
+      );
+      expect(pointUpdateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["point-2"] }, equipmentId: "eq-2", organizationId: "org-1" },
+        data: { isActive: false },
+      });
+      expect(checklistCreate).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            pointId: "point-1",
+            title: "Inspect hose",
+            sortOrder: 0,
+          }),
+        ],
+      });
+      expect(taskChecklistUpdate).not.toHaveBeenCalled();
     });
 
     describe("relocateEquipment", () => {

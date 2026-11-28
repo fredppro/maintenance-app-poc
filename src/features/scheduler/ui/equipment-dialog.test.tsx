@@ -14,7 +14,6 @@ const {
   getEquipmentRelocationsMock,
   getMaintenancePointsMock,
   relocateEquipmentMock,
-  saveMaintenancePointMock,
   updateEquipmentMock,
   uploadEquipmentImageMock,
 } = vi.hoisted(() => ({
@@ -23,7 +22,6 @@ const {
   getEquipmentRelocationsMock: vi.fn(),
   getMaintenancePointsMock: vi.fn(),
   relocateEquipmentMock: vi.fn(),
-  saveMaintenancePointMock: vi.fn(),
   updateEquipmentMock: vi.fn(),
   uploadEquipmentImageMock: vi.fn(),
 }));
@@ -34,7 +32,6 @@ vi.mock("../server/actions", () => ({
   getEquipmentRelocations: getEquipmentRelocationsMock,
   getMaintenancePoints: getMaintenancePointsMock,
   relocateEquipment: relocateEquipmentMock,
-  saveMaintenancePoint: saveMaintenancePointMock,
   updateEquipment: updateEquipmentMock,
 }));
 
@@ -82,13 +79,13 @@ const equipment: Equipment = {
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
 };
 
-function renderDialog() {
+function renderDialog(equipmentOverride: Equipment | null = equipment) {
   const onOpenChange = vi.fn();
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <SchedulerStoreProvider
         initialState={{
-          equipment: [equipment],
+          equipment: equipmentOverride ? [equipmentOverride] : [],
           sites: [{ id: "site-1", name: "Workshop", current: true }],
           sections: [],
         }}
@@ -96,7 +93,7 @@ function renderDialog() {
         <EquipmentDialog
           open
           onOpenChange={onOpenChange}
-          equipment={equipment}
+          equipment={equipmentOverride}
           categories={["Tools"]}
         />
       </SchedulerStoreProvider>
@@ -107,18 +104,12 @@ function renderDialog() {
 
 describe("EquipmentDialog maintenance-point editing", () => {
   beforeEach(() => {
+    addEquipmentMock.mockReset().mockResolvedValue({ ...equipment, id: "created-equipment" });
     getEquipmentRelocationsMock.mockResolvedValue([]);
     getMaintenancePointsMock.mockResolvedValue([]);
     updateEquipmentMock.mockClear();
     uploadEquipmentImageMock.mockReset();
     uploadEquipmentImageMock.mockResolvedValue("file-new");
-    saveMaintenancePointMock.mockClear();
-    saveMaintenancePointMock.mockResolvedValue({
-      id: "point-1",
-      name: "Hydraulic line",
-      description: null,
-      checklistItems: [],
-    });
     updateEquipmentMock.mockResolvedValue(equipment);
     vi.mocked(toast.error).mockClear();
     vi.mocked(toast.success).mockClear();
@@ -137,48 +128,166 @@ describe("EquipmentDialog maintenance-point editing", () => {
     expect(save.closest("form")).toBe(body?.closest("form"));
   });
 
-  it("saves a staged maintenance point only when the equipment form is saved", async () => {
+  it("stages multiple maintenance points and saves them with the equipment", async () => {
     const user = userEvent.setup();
     const { onOpenChange } = renderDialog();
 
     await screen.findByText("No maintenance points have been added.");
+    await user.click(screen.getByRole("button", { name: "Add point" }));
     await user.type(screen.getByLabelText("Point name"), "Hydraulic line");
+    await user.click(screen.getByRole("button", { name: "Add checklist item" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Checklist item 1" }),
+      "Check for leaks",
+    );
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
-    expect(
-      screen.queryByRole("button", { name: /add point|save point/i }),
-    ).not.toBeInTheDocument();
-    expect(saveMaintenancePointMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Add point" }));
+    await user.type(screen.getByLabelText("Point name"), "Electrical cabinet");
+    await user.type(screen.getByLabelText("Description"), "Check terminals");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(screen.getByText("Hydraulic line")).toBeInTheDocument();
+    expect(screen.getByText("Electrical cabinet")).toBeInTheDocument();
+    expect(updateEquipmentMock).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => {
-      expect(saveMaintenancePointMock).toHaveBeenCalledWith(
+      expect(updateEquipmentMock).toHaveBeenCalledWith(
         equipment.id,
         expect.objectContaining({
-          id: null,
-          name: "Hydraulic line",
-          checklistItems: [],
+          maintenancePoints: [
+            {
+              name: "Hydraulic line",
+              description: null,
+              checklistItems: ["Check for leaks"],
+            },
+            {
+              name: "Electrical cabinet",
+              description: "Check terminals",
+              checklistItems: [],
+            },
+          ],
         }),
       );
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("does not save point details without a point name", async () => {
+  it("requires a point name before staging its configuration", async () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.type(
-      screen.getByLabelText("Description"),
-      "Inspect for leaks",
-    );
-    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+    await user.click(screen.getByRole("button", { name: "Add point" }));
+    await user.type(screen.getByLabelText("Description"), "Inspect for leaks");
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
-    expect(toast.error).toHaveBeenCalledWith(
-      "Enter a point name before saving its details.",
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a name to finish editing this point.",
     );
     expect(updateEquipmentMock).not.toHaveBeenCalled();
-    expect(saveMaintenancePointMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the existing point ID when editing its checklist definition", async () => {
+    const user = userEvent.setup();
+    getMaintenancePointsMock.mockResolvedValue([{
+      id: "point-hydraulic",
+      name: "Hydraulic line",
+      description: "Inspect for leaks",
+      checklistItems: [
+        { id: "check-hose", title: "Inspect hose", sortOrder: 0 },
+      ],
+    }] as never);
+    renderDialog();
+
+    await screen.findByRole("button", {
+      name: "Toggle checklist for Hydraulic line",
+    });
+    await user.click(
+      screen.getByRole("button", {
+        name: "Toggle checklist for Hydraulic line",
+      }),
+    );
+    await screen.findByText("Inspect hose");
+    await user.click(screen.getByRole("button", { name: "Edit Hydraulic line" }));
+    await user.clear(screen.getByRole("textbox", { name: "Checklist item 1" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Checklist item 1" }),
+      "Inspect and test hose",
+    );
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(updateEquipmentMock).toHaveBeenCalledWith(
+      equipment.id,
+      expect.objectContaining({
+        maintenancePoints: [{
+          id: "point-hydraulic",
+          name: "Hydraulic line",
+          description: "Inspect for leaks",
+          checklistItems: ["Inspect and test hose"],
+        }],
+      }),
+    ));
+  });
+
+  it("stages point removal until the equipment save", async () => {
+    const user = userEvent.setup();
+    getMaintenancePointsMock.mockResolvedValue([{
+      id: "point-hydraulic",
+      name: "Hydraulic line",
+      description: null,
+      checklistItems: [],
+    }] as never);
+    renderDialog();
+
+    await screen.findByText("Hydraulic line");
+    await user.click(screen.getByRole("button", { name: "Remove Hydraulic line" }));
+    expect(updateEquipmentMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(updateEquipmentMock).toHaveBeenCalledWith(
+      equipment.id,
+      expect.objectContaining({ maintenancePoints: [] }),
+    ));
+  });
+
+  it("creates equipment with multiple optional checklist definitions in one action", async () => {
+    const user = userEvent.setup();
+    const { onOpenChange } = renderDialog(null);
+
+    await user.type(screen.getByLabelText("Equipment Name"), "New lathe");
+    await user.click(screen.getByRole("button", { name: "Add point" }));
+    await user.type(screen.getByLabelText("Point name"), "Monthly inspection");
+    await user.click(screen.getByRole("button", { name: "Add checklist item" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Checklist item 1" }),
+      "Inspect belts",
+    );
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    await user.click(screen.getByRole("button", { name: "Add point" }));
+    await user.type(screen.getByLabelText("Point name"), "Electrical cabinet");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Add Equipment" }));
+
+    await waitFor(() => expect(addEquipmentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "New lathe",
+        maintenancePoints: [
+          expect.objectContaining({
+            name: "Monthly inspection",
+            checklistItems: ["Inspect belts"],
+          }),
+          expect.objectContaining({
+            name: "Electrical cabinet",
+            checklistItems: [],
+          }),
+        ],
+      }),
+    ));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("reuses a confirmed equipment photo upload after a save retry", async () => {

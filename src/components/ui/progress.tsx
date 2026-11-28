@@ -10,8 +10,12 @@ function Progress({
   className,
   value,
   tone,
+  indicator,
   ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root> & { tone?: SemanticTone }) {
+}: React.ComponentProps<typeof ProgressPrimitive.Root> & {
+  tone?: SemanticTone;
+  indicator?: React.ReactNode;
+}) {
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
@@ -24,11 +28,13 @@ function Progress({
       )}
       {...props}
     >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className={cn('h-full w-full flex-1 transition-transform', tone ? semanticTones[tone].indicator : 'bg-primary')}
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-      />
+      {indicator ?? (
+        <ProgressPrimitive.Indicator
+          data-slot="progress-indicator"
+          className={cn('h-full w-full flex-1 transition-transform', tone ? semanticTones[tone].indicator : 'bg-primary')}
+          style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+        />
+      )}
     </ProgressPrimitive.Root>
   )
 }
