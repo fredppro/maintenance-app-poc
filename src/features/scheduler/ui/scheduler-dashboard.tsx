@@ -240,7 +240,10 @@ export function SchedulerDashboard({
               />
             </div>
           </div>
-          <Separator orientation="vertical" className="hidden h-4 sm:block" />
+          <Separator
+            orientation="vertical"
+            className="hidden self-center data-[orientation=vertical]:h-4 sm:block"
+          />
           <div
             role="group"
             aria-label={t("stats.workStatus")}
@@ -272,7 +275,10 @@ export function SchedulerDashboard({
               />
             </div>
           </div>
-          <Separator orientation="vertical" className="hidden h-4 sm:block" />
+          <Separator
+            orientation="vertical"
+            className="hidden self-center data-[orientation=vertical]:h-4 sm:block"
+          />
           <div
             role="group"
             aria-label={t("stats.assets")}

@@ -160,9 +160,11 @@ export const dailyHoursFormSchema = z
 export function FieldInfoTooltip({
   label,
   children,
+  className,
 }: {
   label: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <Tooltip>
@@ -171,6 +173,7 @@ export function FieldInfoTooltip({
           type="button"
           variant="ghost"
           size="icon-xs"
+          className={className}
           aria-label={label}
         >
           <Info />
@@ -646,6 +649,7 @@ export function DailyHoursEditor({
                 </div>
                 <FieldGroup className="grid grid-cols-1 gap-form sm:grid-cols-2">
                   <Field
+                    className="gap-3"
                     data-invalid={
                       showValidationErrors && !row.workerId ? true : undefined
                     }
@@ -679,21 +683,25 @@ export function DailyHoursEditor({
                     )}
                   </Field>
                   <Field
+                    className="gap-3"
                     data-invalid={
                       showValidationErrors && hasUnresolvedStart
                         ? true
                         : undefined
                     }
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-start gap-1">
                       <FieldLabel htmlFor={startInputId}>
                         {t("dailyHours.startDateTime")}
                       </FieldLabel>
-                      <FieldInfoTooltip
-                        label={t("dailyHours.inferredStartInfoLabel")}
-                      >
-                        {t("dailyHours.inferredStartHelp")}
-                      </FieldInfoTooltip>
+                      <span className="relative inline-flex size-0 shrink-0">
+                        <FieldInfoTooltip
+                          label={t("dailyHours.inferredStartInfoLabel")}
+                          className="absolute left-0 -top-1 pointer-coarse:-top-3"
+                        >
+                          {t("dailyHours.inferredStartHelp")}
+                        </FieldInfoTooltip>
+                      </span>
                     </div>
                     <DateTimePicker
                       date={fromZonedDateAndTime(
