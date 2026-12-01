@@ -33,8 +33,11 @@ uploads, work logs, checklists, notifications, and reporting.
 | Badge | Inventory, Workers, Sites, checklist progress, equipment counts, sessions, exports, notifications, maintenance | Implicit height; maintenance supplied its own color classes; sent/ready outcomes were neutral | One 24px minimum geometry; shared semantic variants | Retain default/secondary/outline/destructive; consolidate success/warning/info/danger/neutral |
 | Badge icons | Selected-worker chips inside a Button | Ancestor Button resized nested badge SVGs to 16px | Badge owns 12px icons; Button sizes only its direct SVG children | Change encapsulation, not labels/removal behavior |
 | Status indicators | Scheduler entries, detail toggles, dashboard counts, metrics | Metrics used primary blue for every status | All use the central status-to-tone mapping | Preserve blue/amber/green/neutral task semantics |
-| Table surface | Equipment, Inventory stock/planned, Workers | Repeated native wrappers; clipping differed | `TableSurface` owns 8px outer corners, border and clipping | Shared composition helper; retain responsive columns/mobile lists |
-| Table headers/rows | All four tables | Row height depended entirely on avatars/actions/content | 40px header, 56px minimum row, shared cell padding | Shared defaults; content can increase row height |
+| Table surface | Equipment, Inventory stock/planned, Workers | Repeated native wrappers; clipping differed | `TableSurface` owns 12px outer corners, border and clipping | Shared composition helper; retain responsive columns/mobile lists |
+| Table headers/rows | Equipment, Inventory, Workers | Dense headers and short rows | 48px header, 64px minimum row, 20px horizontal and 12px vertical cell padding | Shared defaults; content can increase row height |
+| Table row activation | Equipment, Workers | Only Workers supported edit-on-row; other rows had inconsistent keyboard and action behavior | `TableRow interactive` adds pointer/focus feedback, click and Enter/Space activation, and ignores nested controls | Enable only when the represented record has an existing edit experience |
+| Table controls and pagination | Equipment, Inventory, Workers | Search and actions varied; total, filtered, and current-page counts were not distinguished | Compact icon-led filter/sort selects use subdued secondary styling, show active selections, and share `TablePagination` ranges, page size, and navigation | Client-side slices the existing tenant/site-scoped data already loaded by each page; no extra fetch or broader dataset |
+| Bulk table actions | No current table has a batch operation | A selection toolbar would imply unsupported bulk behavior | Do not render placeholder selection or bulk-action controls | Add only when a real batch workflow exists |
 | Numeric cells | Equipment counts and Inventory quantities/costs | Repeated manual alignment; counts sometimes left-aligned | `numeric` on both header and cell | Named prop; preserve formatting and units |
 | Table empty rows | Equipment and planned materials search | Duplicated 96px empty cell styling | `TableEmptyRow` with `colSpan` and localized text | Shared composition helper |
 | Buttons | All pages | Defaults already coherent; inline helpers overrode sizes | Retain 40/36/44px; use `xs`/`icon-xs` for embedded actions | Add 28px variants; retain standard variants |
@@ -48,12 +51,12 @@ uploads, work logs, checklists, notifications, and reporting.
 | Checkbox/radio/switch | Checklists and installed primitives | Different geometry reflects different purposes | Square checkbox, circular radio, pill switch | Retain; do not make all indicators pills |
 | Card | Metrics, onboarding, notifications, auth, settings | Local 12/16/20/24px padding combinations | Default, compact density, sectioned layout | Retain surfaces; add named density/layout |
 | Card/dialog titles | Shared headings | `leading-none` compressed wrapped titles | Card 16/24px; dialog 18/24px; sectioned card 14/20px | Shared typography, no page overrides |
-| Alert | Dashboard overdue, loading failures, settings | Existing shadcn icon/title/description composition is correct | Keep restrained 8px surface and hierarchy | Retain; no duplicate alerts or test-only actions |
+| Alert | Dashboard overdue, loading failures, settings, Inventory reminders | Existing shadcn icon/title/description composition is correct | Keep restrained 8px surface and hierarchy; semantic success/warning/danger variants reuse tone tokens | Use status semantics for non-urgent states and alert semantics for urgent states |
 | Empty | Lists, stock, notifications, upload field | Repeated border/padding/layout overrides | Default, surface, inline; compact size | Named variants; canvas and upload behavior documented below |
-| Loading | Inventory, workers, notification history | Skeleton and accessible status regions already exist | Keep Skeleton/Spinner and explicit errors/retry | Retain; do not silently substitute empty states |
+| Loading | Inventory, workers, notification history | Skeleton and accessible status regions already exist | Use `ResponsiveTableSkeleton` to follow the same responsive table/list threshold; keep explicit errors/retry | Retain; do not silently substitute empty states |
 | Dialog/Sheet/Drawer | Forms, confirmations, worker details | Different placement serves different workflows | Keep accessible titles/focus; shared inset Sheet for all task panels | Retain actual primitives; mobile navigation stays edge-attached |
-| Popover/dropdown/tooltip | Selects, Command-based pickers, worksheet menu, row actions | Local destructive menu color bypassed its variant | Shared popover surfaces, semantic destructive menu item | Retain geometry; use existing variants |
-| Navigation/page headers | All application pages | Current shell and page width already consistent | Keep PageBody/PageHeader and header Command placement | Retain |
+| Popover/dropdown/tooltip | Selects, Command-based pickers, worksheet menu, row actions | Local destructive menu color bypassed its variant; dropdown surfaces looked too square beside cards | Shared dropdown surface uses `rounded-xl`, menu items use `rounded-md`, separators stay inset; destructive items use semantic variants | Keep compact tooltip and non-menu popover geometry |
+| Navigation/page headers | All application pages | Current shell and page width already consistent | Keep PageBody/PageHeader; compose responsive toolbars with `PageToolbar` and `PageSearch` | Retain |
 | Attachments | Equipment/logo image upload | Shared attachment states already correct; removal styled locally | Keep Attachment composition; destructive-ghost removal | Retain upload/replace/progress/error behavior |
 | Reporting | Worksheet preview and PDF | Preview is intentionally not an ordinary content page | Keep full-height iframe and accessible compact toolbar | Retain; PDF renderer is a separate print medium |
 
@@ -128,8 +131,8 @@ purpose; equivalent ordinary Tailwind values are not a second spacing system.
 | `--control-height-xs` | 28px | Embedded action, not the primary page CTA |
 | `--control-height-lg` | 44px | Large control/coarse-pointer target |
 | `--badge-height` | 24px minimum | All Badge variants |
-| `--table-row-height` | 56px minimum | Operational table rows |
-| `--table-cell-padding` | 16px | Horizontal header and cell inset |
+| `--table-row-height` | 64px minimum | Operational table rows |
+| `--table-cell-padding` | 20px | Horizontal header and cell inset |
 
 PageBody fills the available shell width without a maximum width or automatic
 horizontal margins. Use 16px gaps inside related groups and 24px between
@@ -260,9 +263,11 @@ limits; they must not move the enclosing page's left boundary.
 | Standard controls, outer tabs | `rounded-control`, 20px | Interactive geometry |
 | Compact controls, textarea, inset tab triggers | `rounded-control-sm` / `rounded-control-inner`, 16px | Concentric inset and compact proportions |
 | Card | `rounded-xl`, 12px | Restrained structural surface |
-| Table surface, Alert, Empty, Attachment | `rounded-lg`, 8px | Grouped information |
-| Popovers, menus, badges, navigation, task entries | `rounded-md`, 6px where specified | Small structural/metadata surfaces |
-| Menu options, checkbox | `rounded-sm`, 4px | Nested indicators/items |
+| Table surface | `rounded-xl`, 12px | Grouped information |
+| Alert, Empty, Attachment | `rounded-lg`, 8px | Grouped information |
+| Dropdown menu surfaces | `rounded-xl`, 12px | Match the card/table surface used by row actions |
+| Popovers, selects, tooltips, badges, navigation, task entries | `rounded-md`, 6px where specified | Compact floating and metadata surfaces |
+| Dropdown menu items, checkbox | `rounded-md`, 6px | Hover/focus surfaces remain inset within the menu radius |
 | Radio/switch/avatar/progress | Fully rounded | Shape communicates function |
 | Sheet | `rounded-sheet`, 24px from 640px; flush below 640px | Shared default, 12px viewport inset |
 
@@ -348,22 +353,47 @@ Compose [TableSurface + Table](../src/components/ui/table.tsx), a caption
 (visually hidden if redundant), TableHeader/Body/Row/Head/Cell. Surface owns
 border/radius/clipping, Table owns horizontal overflow.
 
-- Header 40px, body rows minimum 56px; both allow content growth.
-- Header/body use the existing muted/background tokens. Cells use 16px
-  horizontal and 8px vertical padding, 14/20px text.
+- Header 48px, body rows minimum 64px; both allow content growth.
+- Header/body use the existing muted/card tokens. Cells use 20px horizontal
+  and 12px vertical padding, 14/20px text.
 - Use `numeric` on corresponding headers and cells for right alignment and
   tabular figures. Action headers have accessible names; actions align right.
+- Row-level actions use `TableRowActions`: one outlined, labeled overflow
+  trigger with grouped menu items across entity tables. Header action menus
+  belong only with implemented table-level operations, not as placeholders.
+- `TableRow interactive` is reserved for rows with an existing edit action. It
+  shows pointer/focus feedback and supports Enter/Space activation; mark only
+  data cells `interactive` for mouse activation so nested actions stay separate.
+  Equipment and Workers use it. Inventory
+  stock rows retain Receive/Consume actions because no stock-item edit
+  experience exists; Planned Materials are aggregates, and Sites uses an
+  inline section list rather than an editable data table.
+- Search, meaningful page-specific filters, and sort controls share the
+  responsive toolbar. `TablePagination` reports the visible range, filtered
+  result count, and full loaded dataset count separately; it supports page-size
+  selection and valid previous/next states. These controls slice the existing
+  tenant/site-scoped data and do not add another fetch.
 - `TableEmptyRow colSpan={...}` shows a 96px empty row with localized text.
   Loading uses Skeleton and an accessible status label, not a fake data row.
-- At tablet widths and below, prefer the Workers actionable-list pattern to
-  compressed tables: show a compact, labeled summary with every important
-  field and the row actions. At `lg` and above, use the semantic table.
-  Equipment and Inventory use this split; planned-material summaries stay
-  read-only and have no reorder affordance.
-- Hover is muted, selected rows use muted fill. Focusable actionable rows use
-  an inset focus outline and explicit Enter/Space handling; ordinary rows do
-  not become focusable automatically.
-- No table currently needs pagination; do not add it as decorative UI.
+- Below a 64rem page-content container, prefer the Workers actionable-list
+  pattern to compressed tables: show a compact, labeled summary with every
+  important field and the row actions. At 64rem and above, use the semantic
+  table. Choose the representation from available page width, not viewport
+  width. Equipment and Inventory use this split; planned-material summaries
+  stay read-only and have no reorder affordance.
+- Hover is muted, selected rows use muted fill. Only `interactive` rows are
+  focusable; nested actions remain independent, and ordinary rows do not gain
+  click or keyboard behavior by default.
+
+### Inventory purchase reminders
+
+Purchase reminders use the existing `onHand <= reorderPoint` rule. A success
+summary appears when stock exists and no items match that rule; a warning
+surface represents reorder items with stock remaining, and a danger surface
+appears when any item is out of stock (`onHand <= 0`). Keep the alert to one
+summary and one action that filters the stock table to affected items; the table
+already provides item names, statuses, and quantities. Do not invent an
+"approaching reorder" threshold.
 
 #### Row reordering
 
@@ -405,8 +435,8 @@ scrollable and actionable. Instructions and live announcements are localized.
 Tracking has no transform transition or decorative settling animation.
 
 Workers, Equipment and Inventory stock share one ordered list between their
-mobile list and desktop table. Both renderings have their own DnD context so
-hidden duplicate rows cannot become drop targets. Reordering is temporary to
+content-width-responsive list and semantic table. Both renderings have their
+own DnD context so hidden duplicate rows cannot become drop targets. Reordering is temporary to
 the current view and never writes to the database. Equipment search preserves
 the relative order of filtered-out items when visible rows move. Inventory
 refresh resets its local order. Persisting order is a separate product/data

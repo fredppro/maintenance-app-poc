@@ -1,9 +1,22 @@
 "use client";
 
-import { Box, CalendarDays, Pencil, Plus, Search } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import {
+  ArrowUpDown,
+  Box,
+  CalendarDays,
+  Filter,
+  Pencil,
+  Plus,
+  X,
+} from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { PageBody, PageHeader } from "@/components/app-shell/page-header";
+import {
+  PageBody,
+  PageHeader,
+  PageSearch,
+  PageToolbar,
+} from "@/components/app-shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,10 +27,9 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+  DropdownMenuGroup,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -37,11 +49,12 @@ import {
   ReorderableItem,
   mergeVisibleReorder,
 } from "@/components/ui/reorderable";
+import { TableRowActions } from "@/components/ui/table-row-actions";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+  TableControlSelect,
+  TablePagination,
+  useTablePagination,
+} from "@/components/ui/table-controls";
 import { summarizeEquipmentMaintenance } from "@/features/scheduler/utils/insights";
 import { useSchedulerStore } from "@/features/scheduler/store/scheduler-provider";
 import type { Equipment } from "@/features/scheduler/types";
@@ -52,13 +65,17 @@ import { Link } from "@/i18n/routing";
 export function EquipmentPageClient() {
   const t = useTranslations("EquipmentPage");
   const tCommon = useTranslations("Common");
+  const tDataTable = useTranslations("DataTable");
   const format = useFormatter();
+  const locale = useLocale();
   const equipment = useSchedulerStore((s) => s.equipment);
   const entries = useSchedulerStore((s) => s.entries);
   const sections = useSchedulerStore((s) => s.sections);
   const timeZone = useSchedulerStore((s) => s.timeZone);
   const [query, setQuery] = useState("");
   const [equipmentOrder, setEquipmentOrder] = useState<string[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState("__all__");
+  const [sortBy, setSortBy] = useState("manual");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Equipment | null>(null);
 
@@ -70,32 +87,76 @@ export function EquipmentPageClient() {
   );
 
   const [now] = useState(() => Date.now());
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return equipment
-      .filter(
-        (e) =>
-          !q ||
-          e.name.toLowerCase().includes(q) ||
-          e.category?.toLowerCase().includes(q),
-      )
-      .map((e) => ({
+  const rows = useMemo(
+    () =>
+      equipment.map((e) => ({
         equipment: e,
         section: sections.find((s) => s.id === e.sectionId)?.name,
         ...summarizeEquipmentMaintenance(e.id, entries, now),
-      }));
-  }, [equipment, entries, sections, query, now]);
-  const orderedRows = useMemo(() => {
-    const order = new Map(equipmentOrder.map((id, index) => [id, index]));
-    return [...rows].sort(
-      (a, b) =>
-        (order.get(a.equipment.id) ?? Number.MAX_SAFE_INTEGER)
-        - (order.get(b.equipment.id) ?? Number.MAX_SAFE_INTEGER),
-    );
-  }, [equipmentOrder, rows]);
+      })),
+    [equipment, entries, sections, now],
+  );
+  const q = query.trim().toLocaleLowerCase(locale);
+  const filteredRows = useMemo(
+    () =>
+      rows.filter(({ equipment: item }) => {
+        const matchesQuery =
+          !q ||
+          item.name.toLocaleLowerCase(locale).includes(q) ||
+          item.category?.toLocaleLowerCase(locale).includes(q);
+        const matchesCategory =
+          categoryFilter === "__all__" ||
+          (categoryFilter === "__none__"
+            ? !item.category
+            : item.category === categoryFilter);
+        return matchesQuery && matchesCategory;
+      }),
+    [categoryFilter, locale, q, rows],
+  );
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { numeric: true, sensitivity: "base" }),
+    [locale],
+  );
+  const sortedRows = useMemo(() => {
+    if (sortBy === "manual") {
+      const order = new Map(equipmentOrder.map((id, index) => [id, index]));
+      return [...filteredRows].sort(
+        (a, b) =>
+          (order.get(a.equipment.id) ?? Number.MAX_SAFE_INTEGER)
+          - (order.get(b.equipment.id) ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+
+    return [...filteredRows].sort((a, b) => {
+      if (sortBy === "nameDesc") {
+        return collator.compare(b.equipment.name, a.equipment.name);
+      }
+      if (sortBy === "upcoming") {
+        return b.upcomingCount - a.upcomingCount
+          || collator.compare(a.equipment.name, b.equipment.name);
+      }
+      if (sortBy === "next") {
+        const nextTimestamp = (value?: Date | string) =>
+          value ? new Date(value).getTime() : Number.POSITIVE_INFINITY;
+        return nextTimestamp(a.next) - nextTimestamp(b.next)
+          || collator.compare(a.equipment.name, b.equipment.name);
+      }
+      return collator.compare(a.equipment.name, b.equipment.name);
+    });
+  }, [collator, equipmentOrder, filteredRows, sortBy]);
+  const pagination = useTablePagination(sortedRows);
+  const visibleRows = pagination.pageRows;
+  const categoryOptions = useMemo(() => [
+    { value: "__all__", label: t("allCategories") },
+    ...categories.map((category) => ({ value: category, label: category })),
+    ...(equipment.some((item) => !item.category)
+      ? [{ value: "__none__", label: t("noCategory") }]
+      : []),
+  ], [categories, equipment, t]);
+  const reorderEnabled = sortBy === "manual";
   const reordering = useMemo<ReorderingOptions>(() => ({
-    enabled: true,
-    items: orderedRows.map((row) => row.equipment.id),
+    enabled: reorderEnabled,
+    items: visibleRows.map((row) => row.equipment.id),
     getItemLabel: (id) =>
       equipment.find((item) => item.id === id)?.name ?? id,
     onReorder: (visibleOrder) => {
@@ -107,7 +168,7 @@ export function EquipmentPageClient() {
         ),
       );
     },
-  }), [equipment, orderedRows]);
+  }), [equipment, reorderEnabled, visibleRows]);
   const tReordering = useTranslations("Reordering");
 
   const fmt = (d?: Date | string) =>
@@ -115,23 +176,108 @@ export function EquipmentPageClient() {
       ? format.dateTime(new Date(d), { dateStyle: "medium", timeZone })
       : t("none");
 
+  const openEquipmentEditor = (item: Equipment | null) => {
+    setEditing(item);
+    setDialogOpen(true);
+  };
+
+  const renderEquipmentActions = (item: Equipment) => (
+    <TableRowActions label={`${t("columns.actions")}: ${item.name}`}>
+      <DropdownMenuGroup>
+        <DropdownMenuItem onSelect={() => openEquipmentEditor(item)}>
+          <Pencil aria-hidden="true" />
+          {tCommon("edit")}
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/">
+            <CalendarDays aria-hidden="true" />
+            {t("viewInSchedule")}
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+    </TableRowActions>
+  );
+
   return (
     <PageBody>
       <PageHeader
         title={t("title")}
         description={t("description")}
-        actions={
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
+      />
+
+      <PageToolbar
+        className={equipment.length > 0 ? "justify-between @md/page:flex-wrap" : "justify-end"}
+      >
+        {equipment.length > 0 && (
+          <PageSearch
+            value={query}
+            onValueChange={(value) => {
+              setQuery(value);
+              pagination.resetPage();
             }}
+            label={t("search")}
+            placeholder={t("search")}
+          />
+        )}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @md/page:w-auto">
+          {equipment.length > 0 && (
+            <>
+              {categoryOptions.length > 1 && (
+                <TableControlSelect
+                  label={t("filterCategory")}
+                  value={categoryFilter}
+                  icon={Filter}
+                  active={categoryFilter !== "__all__"}
+                  onValueChange={(value) => {
+                    setCategoryFilter(value);
+                    pagination.resetPage();
+                  }}
+                  options={categoryOptions}
+                />
+              )}
+              <TableControlSelect
+                label={tDataTable("sortBy")}
+                value={sortBy}
+                icon={ArrowUpDown}
+                active={sortBy !== "manual"}
+                onValueChange={(value) => {
+                  setSortBy(value);
+                  pagination.resetPage();
+                }}
+                options={[
+                  { value: "manual", label: t("sortManual") },
+                  { value: "nameAsc", label: t("sortNameAsc") },
+                  { value: "nameDesc", label: t("sortNameDesc") },
+                  { value: "upcoming", label: t("sortUpcoming") },
+                  { value: "next", label: t("sortNext") },
+                ]}
+              />
+              {(q || categoryFilter !== "__all__") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setQuery("");
+                    setCategoryFilter("__all__");
+                    pagination.resetPage();
+                  }}
+                >
+                  <X data-icon="inline-start" aria-hidden="true" />
+                  {tDataTable("clearFilters")}
+                </Button>
+              )}
+            </>
+          )}
+          <Button
+            className="w-full shrink-0 @md/page:w-auto"
+            onClick={() => openEquipmentEditor(null)}
           >
             <Plus data-icon="inline-start" />
             {t("add")}
           </Button>
-        }
-      />
+        </div>
+      </PageToolbar>
 
       {equipment.length === 0 ? (
         <Empty variant="surface">
@@ -145,35 +291,23 @@ export function EquipmentPageClient() {
         </Empty>
       ) : (
         <>
-          <InputGroup className="max-w-sm">
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-            <InputGroupInput
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("search")}
-              aria-label={t("search")}
-            />
-          </InputGroup>
           <TableSurface>
             <Reorderable {...reordering}>
-              <ul aria-label={t("title")} className="divide-y divide-border-subtle lg:hidden">
-                {orderedRows.length === 0 ? (
+              <ul aria-label={t("title")} className="flex flex-col divide-y divide-border-subtle @5xl/page:hidden">
+                {filteredRows.length === 0 ? (
                   <li className="p-4 text-sm text-muted-foreground">{t("noResults")}</li>
-                ) : orderedRows.map((row) => (
+                ) : visibleRows.map((row) => (
                   <ReorderableItem id={row.equipment.id} key={row.equipment.id}>
-                    <li className="flex min-w-0 items-center gap-1 px-2 py-2">
-                      <ReorderableHandle title={tReordering("temporaryOrder")} />
+                    <li className="flex min-w-0 items-center gap-2 px-3 py-3">
+                      {reorderEnabled && (
+                        <ReorderableHandle title={tReordering("temporaryOrder")} />
+                      )}
                       <Button
                         variant="ghost"
                         size="row"
                         className="min-w-0 flex-1 items-start"
                         aria-label={`${tCommon("edit")} ${row.equipment.name}`}
-                        onClick={() => {
-                          setEditing(row.equipment);
-                          setDialogOpen(true);
-                        }}
+                        onClick={() => openEquipmentEditor(row.equipment)}
                       >
                         <EquipmentThumbnail imageFileId={row.equipment.imageFileId} size="md" />
                         <span className="grid min-w-0 flex-1 gap-1">
@@ -196,146 +330,94 @@ export function EquipmentPageClient() {
                           </span>
                         </span>
                       </Button>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            asChild
-                            aria-label={t("viewInSchedule")}
-                          >
-                            <Link href="/">
-                              <CalendarDays />
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("viewInSchedule")}</TooltipContent>
-                      </Tooltip>
+                      {renderEquipmentActions(row.equipment)}
                     </li>
                   </ReorderableItem>
                 ))}
               </ul>
             </Reorderable>
-            <div className="hidden lg:block">
+            <div className="hidden @5xl/page:block">
             <Table reordering={reordering}>
               <TableCaption className="sr-only">
                 {t("title")}
               </TableCaption>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-px"><span className="sr-only">{tReordering("column")}</span></TableHead>
+                  {reorderEnabled && (
+                    <TableHead className="w-px"><span className="sr-only">{tReordering("column")}</span></TableHead>
+                  )}
                   <TableHead>{t("columns.name")}</TableHead>
-                  <TableHead className="hidden md:table-cell">
-                    {t("columns.category")}
-                  </TableHead>
-                  <TableHead className="hidden sm:table-cell">
-                    {t("columns.section")}
-                  </TableHead>
                   <TableHead numeric>{t("columns.upcoming")}</TableHead>
-                  <TableHead className="hidden lg:table-cell">
+                  <TableHead>
                     {t("columns.next")}
                   </TableHead>
-                  <TableHead className="hidden lg:table-cell">
+                  <TableHead>
                     {t("columns.last")}
                   </TableHead>
-                  <TableHead className="w-24">
+                  <TableHead className="w-32">
                     <span className="sr-only">{t("columns.actions")}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.length === 0 && (
-                  <TableEmptyRow colSpan={8}>{t("noResults")}</TableEmptyRow>
+                {filteredRows.length === 0 && (
+                  <TableEmptyRow colSpan={reorderEnabled ? 6 : 5}>{t("noResults")}</TableEmptyRow>
                 )}
-                {orderedRows.map((row) => (
-                  <TableRow key={row.equipment.id} reorderId={row.equipment.id}>
-                    <TableCell className="w-px">
-                      <TableDragHandle title={tReordering("temporaryOrder")} />
-                    </TableCell>
-                    <TableCell>
+                {visibleRows.map((row) => (
+                  <TableRow
+                    key={row.equipment.id}
+                    reorderId={reorderEnabled ? row.equipment.id : undefined}
+                    interactive
+                    onActivate={() => openEquipmentEditor(row.equipment)}
+                  >
+                    {reorderEnabled && (
+                      <TableCell className="w-px">
+                        <TableDragHandle title={tReordering("temporaryOrder")} />
+                      </TableCell>
+                    )}
+                    <TableCell
+                      interactive
+                      onClick={() => openEquipmentEditor(row.equipment)}
+                    >
                       <div className="flex min-w-0 items-center gap-3">
                         <EquipmentThumbnail imageFileId={row.equipment.imageFileId} size="md" />
                         <div className="grid min-w-0 gap-0.5">
                           <span className="truncate font-medium">
                             {row.equipment.name}
                           </span>
-                          <span className="truncate text-xs text-muted-foreground sm:hidden">
-                            {[
-                              row.equipment.category,
-                              row.section ?? t("unassigned"),
-                              row.next
-                                ? `${t("columns.next")}: ${fmt(row.next)}`
-                                : null,
-                            ]
-                              .filter(Boolean)
+                          <span className="truncate text-xs text-muted-foreground">
+                            {[row.equipment.category ?? t("none"), row.section ?? t("unassigned")]
                               .join(" · ")}
-                          </span>
-                          <span className="hidden truncate text-xs text-muted-foreground sm:block md:hidden">
-                            {row.next
-                              ? `${t("columns.next")}: ${fmt(row.next)}`
-                              : t("none")}
                           </span>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {row.equipment.category ?? t("none")}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {row.section ?? (
-                        <span className="text-muted-foreground">
-                          {t("unassigned")}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell numeric>
+                    <TableCell
+                      numeric
+                      interactive
+                      onClick={() => openEquipmentEditor(row.equipment)}
+                    >
                       <Badge
                         variant={row.upcomingCount > 0 ? "secondary" : "outline"}
                       >
                         {row.upcomingCount}
                       </Badge>
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell">
+                    <TableCell
+                      interactive
+                      onClick={() => openEquipmentEditor(row.equipment)}
+                    >
                       {fmt(row.next)}
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell">
+                    <TableCell
+                      interactive
+                      onClick={() => openEquipmentEditor(row.equipment)}
+                    >
                       {fmt(row.last)}
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              asChild
-                              aria-label={t("viewInSchedule")}
-                            >
-                              <Link href="/">
-                                <CalendarDays />
-                              </Link>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("viewInSchedule")}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`${tCommon("edit")} ${row.equipment.name}`}
-                              onClick={() => {
-                                setEditing(row.equipment);
-                                setDialogOpen(true);
-                              }}
-                            >
-                              <Pencil />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {`${tCommon("edit")} ${row.equipment.name}`}
-                          </TooltipContent>
-                        </Tooltip>
+                      <div className="flex justify-end">
+                        {renderEquipmentActions(row.equipment)}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -344,6 +426,16 @@ export function EquipmentPageClient() {
             </Table>
             </div>
           </TableSurface>
+          <TablePagination
+            totalCount={equipment.length}
+            filteredCount={filteredRows.length}
+            isFiltered={Boolean(q || categoryFilter !== "__all__")}
+            pageIndex={pagination.pageIndex}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            onPageIndexChange={pagination.onPageIndexChange}
+            onPageSizeChange={pagination.onPageSizeChange}
+          />
         </>
       )}
       <EquipmentDialog

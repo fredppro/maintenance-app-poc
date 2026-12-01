@@ -26,6 +26,18 @@ vi.mock("./CreateUpdateUser", () => ({
   default: () => null,
 }));
 
+async function chooseOption(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  stepsFromSelected: number,
+) {
+  const trigger = screen.getByRole("combobox", { name: label });
+  trigger.focus();
+  await user.keyboard("{ArrowDown}");
+  await screen.findByRole("listbox");
+  await user.keyboard(`${"{ArrowDown}".repeat(stepsFromSelected)}{Enter}`);
+}
+
 describe("WorkerManagementPage", () => {
   beforeEach(() => {
     getWorkersMock.mockReset();
@@ -58,6 +70,7 @@ describe("WorkerManagementPage", () => {
   });
 
   it("renders a named semantic table and supports opening a row with the keyboard", async () => {
+    const user = userEvent.setup();
     getWorkersMock.mockResolvedValue([
       {
         id: "worker-1",
@@ -83,18 +96,26 @@ describe("WorkerManagementPage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(table.querySelector("thead")).toHaveClass("bg-muted");
-    expect(table.querySelector("tbody")).toHaveClass("bg-background");
+    expect(table.querySelector("thead")).toHaveClass("bg-muted/60");
+    expect(table.querySelector("tbody")).toHaveClass("bg-card");
     expect(
       screen.getByRole("columnheader", { name: "columnName" }),
     ).toHaveAttribute("scope", "col");
 
-    await userEvent.click(
-      within(table).getByRole("button", { name: "openActions" }),
-    );
-    expect(await screen.findByRole("menuitem", { name: "edit" })).toBeVisible();
+    const list = screen.getByRole("list", { name: "title" });
+    await user.click(within(list).getByRole("button", { name: "openActions" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("menu")).toHaveClass("rounded-xl");
+    expect(await screen.findByRole("menuitem", { name: "edit" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "edit" })).toHaveClass("rounded-md");
+    expect(screen.getByRole("separator")).toHaveClass("mx-2", "my-2");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(within(table).getByRole("button", { name: "openActions" }));
+    expect(await screen.findByRole("menu")).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
     const row = screen.getByRole("row", { name: /Morgan Lee/ });
     expect(row).toHaveAttribute("tabindex", "0");
@@ -128,7 +149,11 @@ describe("WorkerManagementPage", () => {
 
     await user.click(within(table).getAllByRole("button", { name: "handle" })[0]);
     await user.keyboard(" {ArrowDown} ");
-    await waitFor(() => expect(rowIds(table, "tbody tr")).toEqual(["worker-2", "worker-1"]));
+    await waitFor(() =>
+      expect(
+        rowIds(screen.getByRole("table", { name: "title" }), "tbody tr"),
+      ).toEqual(["worker-2", "worker-1"]),
+    );
     expect(rowIds(list, "li")).toEqual(["worker-2", "worker-1"]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
@@ -138,12 +163,114 @@ describe("WorkerManagementPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.keyboard(" {ArrowDown} ");
     await waitFor(() => expect(rowIds(list, "li")).toEqual(["worker-1", "worker-2"]));
-    expect(rowIds(table, "tbody tr")).toEqual(["worker-1", "worker-2"]);
+    expect(
+      rowIds(screen.getByRole("table", { name: "title" }), "tbody tr"),
+    ).toEqual(["worker-1", "worker-2"]);
     expect(getWorkersMock).toHaveBeenCalledOnce();
     expect(onWorkersChange).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.click(within(list).getByRole("button", { name: /Taylor Kim.*worker2@example\.test/ }));
     expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("searches workers by identifying fields and lets users recover from no matches", async () => {
+    getWorkersMock.mockResolvedValue([
+      {
+        id: "worker-1",
+        name: "Morgan Lee",
+        email: "morgan@example.test",
+        phone: "555-0101",
+        type: "INTERNAL",
+        vendorId: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+      {
+        id: "worker-2",
+        name: "Taylor Kim",
+        email: "taylor@example.test",
+        phone: "555-0202",
+        type: "EXTERNAL",
+        vendorId: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ]);
+
+    const user = userEvent.setup();
+    render(<WorkerManagementPage onWorkersChange={vi.fn()} />);
+
+    const search = await screen.findByRole("searchbox", { name: "searchLabel" });
+    const table = await screen.findByRole("table", { name: "title" });
+
+    await user.type(search, "taylor@example.test");
+    expect(within(table).getByRole("row", { name: /Taylor Kim/ })).toBeInTheDocument();
+    expect(within(table).queryByRole("row", { name: /Morgan Lee/ })).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "555-0101");
+    expect(within(table).getByRole("row", { name: /Morgan Lee/ })).toBeInTheDocument();
+    expect(within(table).queryByRole("row", { name: /Taylor Kim/ })).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "external");
+    expect(within(table).getByRole("row", { name: /Taylor Kim/ })).toBeInTheDocument();
+    expect(within(table).queryByRole("row", { name: /Morgan Lee/ })).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "no matching worker");
+    expect(await screen.findByText("noFilteredResults")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "clearFilters" }));
+    expect(await screen.findByRole("table", { name: "title" })).toBeInTheDocument();
+  });
+
+  it("combines worker-type filtering, sorting, page counts, and pagination", async () => {
+    getWorkersMock.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) => {
+        const number = index + 1;
+        return {
+          id: `worker-${number}`,
+          name: `Worker ${String(number).padStart(2, "0")}`,
+          email: `worker${number}@example.test`,
+          phone: `555-${String(number).padStart(4, "0")}`,
+          type: number % 2 === 0 ? "EXTERNAL" : "INTERNAL",
+          vendorId: null,
+          createdAt: new Date(`2026-01-${String(number).padStart(2, "0")}T00:00:00.000Z`),
+        };
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<WorkerManagementPage onWorkersChange={vi.fn()} />);
+    const table = await screen.findByRole("table", { name: "title" });
+    const pagination = screen.getByText("showingItems").closest("[data-slot=table-pagination]");
+
+    expect(within(pagination as HTMLElement).getByText("showingItems")).toBeInTheDocument();
+    expect(within(table).getAllByRole("row")).toHaveLength(11);
+
+    await user.click(screen.getByRole("button", { name: "nextPage" }));
+    expect(within(screen.getByRole("table", { name: "title" })).getAllByRole("row"))
+      .toHaveLength(3);
+
+    await chooseOption(user, "filterWorkerType", 1);
+    expect(within(screen.getByRole("table", { name: "title" })).getAllByRole("row"))
+      .toHaveLength(7);
+    expect(within(pagination as HTMLElement).getByText("showingFiltered")).toBeInTheDocument();
+
+    await chooseOption(user, "sortBy", 3);
+    expect(screen.getByRole("combobox", { name: "sortBy" }))
+      .toHaveTextContent("sortCreatedNewest");
+    const mobileList = screen.getByRole("list", { name: "title" });
+    expect(mobileList.querySelector("li")).toHaveTextContent("Worker 11");
+    const sortedTable = screen.getByRole("table", { name: "title" });
+    expect(within(sortedTable).getAllByRole("row")[1]).toHaveTextContent("Worker 11");
+    expect(screen.queryByRole("button", { name: "handle" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "clearFilters" }));
+    expect(
+      within(screen.getByRole("table", { name: "title" })).getAllByRole("row"),
+    ).toHaveLength(11);
+    expect(within(pagination as HTMLElement).getByText("showingItems")).toBeInTheDocument();
   });
 });

@@ -4,7 +4,11 @@ import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { PageBody, PageHeader } from "@/components/app-shell/page-header";
+import {
+  PageBody,
+  PageHeader,
+  PageToolbar,
+} from "@/components/app-shell/page-header";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -146,7 +150,7 @@ function AddSite() {
   const [pending, start] = useTransition();
   return (
     <form
-      className="flex max-w-md gap-2"
+      className="flex w-full min-w-0 flex-col gap-2 @md/page:flex-row @md/page:flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
@@ -163,12 +167,17 @@ function AddSite() {
       }}
     >
       <Input
+        className="min-w-0 flex-1"
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder={t("newSite")}
         aria-label={t("newSite")}
       />
-      <Button type="submit" disabled={pending || !name.trim()}>
+      <Button
+        type="submit"
+        disabled={pending || !name.trim()}
+        className="w-full shrink-0 @md/page:w-auto"
+      >
         <Plus data-icon="inline-start" />
         {t("addSite")}
       </Button>
@@ -220,7 +229,9 @@ export function SitesPageClient() {
   return (
     <PageBody>
       <PageHeader title={t("title")} description={t("description")} />
-      <AddSite />
+      <PageToolbar>
+        <AddSite />
+      </PageToolbar>
       {sites.length === 0 ? (
         <Empty variant="surface">
           <EmptyHeader>

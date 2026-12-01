@@ -49,6 +49,18 @@ describe("SitesPageClient", () => {
     expect(await screen.findByText("Warehouse")).toBeInTheDocument();
   });
 
+  it("lets the New Site form fill the shared toolbar width", () => {
+    const { container } = renderPage();
+    const toolbar = container.querySelector('[data-slot="page-toolbar"]');
+    const form = within(toolbar as HTMLElement)
+      .getByRole("button", { name: "Add site" })
+      .closest("form");
+
+    expect(form).toHaveClass("w-full", "min-w-0", "@md/page:flex-1");
+    expect(within(form as HTMLFormElement).getByRole("textbox"))
+      .toHaveClass("flex-1");
+  });
+
   it("shows an empty state when there are no sites", () => {
     renderPage({ sites: [] });
     expect(screen.getByText("No sites")).toBeInTheDocument();

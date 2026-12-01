@@ -24,7 +24,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { PageBody, PageHeader } from "@/components/app-shell/page-header";
+import {
+  PageBody,
+  PageHeader,
+  PageSearch,
+  PageToolbar,
+} from "@/components/app-shell/page-header";
 import {
   Drawer,
   DrawerContent,
@@ -45,33 +50,34 @@ import {
   TableSurface,
   type ReorderingOptions,
 } from "@/components/ui/table";
-import { Reorderable, ReorderableHandle, ReorderableItem } from "@/components/ui/reorderable";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { TableRowActions } from "@/components/ui/table-row-actions";
+import { mergeVisibleReorder, Reorderable, ReorderableHandle, ReorderableItem } from "@/components/ui/reorderable";
+import { ResponsiveTableSkeleton } from "@/components/ui/responsive-table-skeleton";
+import {
+  TableControlSelect,
+  TablePagination,
+  useTablePagination,
+} from "@/components/ui/table-controls";
 import { deleteWorker, getWorkers } from "../server/actions";
 import type { Worker as WorkerEntity } from "../types";
 import {
-  ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
-import { MoreVertical, Plus, UsersRound } from "lucide-react";
+  ArrowUpDown,
+  Filter,
+  Pencil,
+  Plus,
+  Trash2,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import CreateUpdateWorker from "./CreateUpdateUser";
 import { toast } from "sonner";
-import { Skeleton } from "@/components/ui/skeleton";
 
 type WorkerRow = {
   id: string;
@@ -103,43 +109,26 @@ function WorkerActions({
   onDelete: () => void;
 }) {
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={label}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <MoreVertical />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="w-36">
+    <TableRowActions label={label}>
+      <DropdownMenuGroup>
         <DropdownMenuItem
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
+          onSelect={onEdit}
         >
+          <Pencil aria-hidden="true" />
           {editLabel}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
         <DropdownMenuItem
           variant="destructive"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDelete();
-          }}
+          onSelect={onDelete}
         >
+          <Trash2 aria-hidden="true" />
           {removeLabel}
         </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenuGroup>
+    </TableRowActions>
   );
 }
 
@@ -151,6 +140,7 @@ export default function WorkerManagementPage({
 }: WorkerManagementPageProps) {
   const t = useTranslations("Workers");
   const tCommon = useTranslations("Common");
+  const tDataTable = useTranslations("DataTable");
   const createdAtFormatter = useMemo(
     () =>
       new Intl.DateTimeFormat(locale, {
@@ -162,6 +152,9 @@ export default function WorkerManagementPage({
   );
 
   const [workers, setWorkers] = useState<WorkerRow[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [workerTypeFilter, setWorkerTypeFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("manual");
   const [loading, setLoading] = useState(true);
   const [fetchFailed, setFetchFailed] = useState(false);
   const [selectedWorker, setSelectedWorker] = useState<WorkerRow | undefined>(
@@ -227,153 +220,163 @@ export default function WorkerManagementPage({
     await fetchWorkers();
   };
 
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase(locale);
+  const filteredWorkers = useMemo(
+    () =>
+      workers.filter((worker) =>
+        (workerTypeFilter === "all" || worker.type === workerTypeFilter) &&
+        [
+          worker.name,
+          worker.email,
+          worker.phone ?? "",
+          worker.type,
+          t(worker.type.toLowerCase()),
+        ].some((value) => value.toLocaleLowerCase(locale).includes(normalizedQuery)),
+      ),
+    [locale, normalizedQuery, t, workerTypeFilter, workers],
+  );
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { numeric: true, sensitivity: "base" }),
+    [locale],
+  );
+  const sortedWorkers = useMemo(() => {
+    if (sortBy === "manual") return filteredWorkers;
+    return [...filteredWorkers].sort((a, b) => {
+      if (sortBy === "nameDesc") return collator.compare(b.name, a.name);
+      if (sortBy === "createdNewest" || sortBy === "createdOldest") {
+        const difference =
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return (sortBy === "createdNewest" ? -difference : difference)
+          || collator.compare(a.name, b.name);
+      }
+      if (sortBy === "type") {
+        return collator.compare(
+          t(a.type.toLowerCase()),
+          t(b.type.toLowerCase()),
+        ) || collator.compare(a.name, b.name);
+      }
+      return collator.compare(a.name, b.name);
+    });
+  }, [collator, filteredWorkers, sortBy, t]);
+  const pagination = useTablePagination(sortedWorkers);
+  const visibleWorkers = pagination.pageRows;
+  const reorderEnabled = sortBy === "manual";
+  const isFiltered = Boolean(
+    normalizedQuery || workerTypeFilter !== "all",
+  );
+
   const reordering = useMemo<ReorderingOptions>(() => ({
-    enabled: true,
-    items: workers.map((worker) => worker.id),
+    enabled: reorderEnabled,
+    items: visibleWorkers.map((worker) => worker.id),
     getItemLabel: (id) => workers.find((worker) => worker.id === id)?.name ?? id,
     onReorder: (ids) => {
       setWorkers((current) => {
         const byId = new Map(current.map((worker) => [worker.id, worker]));
-        return ids.map((id) => {
+        return mergeVisibleReorder(
+          current.map((worker) => worker.id),
+          current.map((worker) => worker.id),
+          ids,
+        ).map((id) => {
           const worker = byId.get(id);
           if (!worker) throw new Error("Cannot reorder a worker that is no longer in the list.");
           return worker;
         });
       });
     },
-  }), [workers]);
-
-  const columns = useMemo<ColumnDef<WorkerRow>[]>(
-    () => [
-      {
-        id: "drag",
-        header: () => <span className="sr-only">{t("columnReorder")}</span>,
-        cell: () => <TableDragHandle title={t("temporaryOrder")} />,
-        enableSorting: false,
-        enableHiding: false,
-      },
-      {
-        accessorKey: "name",
-        header: t("columnName"),
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2 min-w-0">
-            <Avatar className="size-6">
-              <AvatarFallback>
-                {row.original.name
-                  .split(" ")
-                  .map((s) => s[0])
-                  .slice(0, 2)
-                  .join("")}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 truncate">{row.original.name}</div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: "email",
-        header: t("columnEmail"),
-        cell: ({ row }) => (
-          <div className="min-w-[12rem] truncate">{row.original.email}</div>
-        ),
-      },
-      {
-        accessorKey: "phone",
-        header: t("columnPhone"),
-        cell: ({ row }) => row.original.phone ?? "—",
-      },
-      {
-        accessorKey: "type",
-        header: t("columnType"),
-        cell: ({ row }) => (
-          <Badge variant="outline">
-            {t(row.original.type.toLowerCase())}
-          </Badge>
-        ),
-      },
-      {
-        accessorKey: "createdAt",
-        header: t("columnCreated"),
-        cell: ({ row }) => (
-          <time
-            dateTime={new Date(row.original.createdAt).toISOString()}
-            className="whitespace-nowrap text-muted-foreground"
-          >
-            {createdAtFormatter.format(new Date(row.original.createdAt))}
-          </time>
-        ),
-      },
-      {
-        id: "actions",
-        header: () => <span className="sr-only">{t("columnActions")}</span>,
-        cell: ({ row }) => {
-          return (
-            <WorkerActions
-              label={t("openActions", { name: row.original.name })}
-              editLabel={tCommon("edit")}
-              removeLabel={tCommon("remove")}
-              onEdit={() => handleOpenDrawer(row.original)}
-              onDelete={() => handleRequestDelete(row.original)}
-            />
-          );
-        },
-        enableSorting: false,
-        enableHiding: false,
-      },
-    ],
-    [createdAtFormatter, t, tCommon],
-  );
-
-  // TanStack Table returns unmemoizable functions; React Compiler skips this component.
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
-    data: workers,
-    columns,
-    getRowId: (row) => row.id,
-    getCoreRowModel: getCoreRowModel(),
-  });
+  }), [reorderEnabled, visibleWorkers, workers]);
 
   return (
     <PageBody>
       <PageHeader
         title={t("title")}
         description={t("description")}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+      />
+      <PageToolbar className={workers.length > 0 ? "justify-between @md/page:flex-wrap" : "justify-end"}>
+        {workers.length > 0 && (
+          <PageSearch
+            value={searchQuery}
+            onValueChange={(value) => {
+              setSearchQuery(value);
+              pagination.resetPage();
+            }}
+            label={t("searchLabel")}
+            placeholder={t("searchPlaceholder")}
+          />
+        )}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @md/page:w-auto">
+            {workers.length > 0 && (
+              <>
+                <TableControlSelect
+                  label={t("filterWorkerType")}
+                  value={workerTypeFilter}
+                  icon={Filter}
+                  active={workerTypeFilter !== "all"}
+                  onValueChange={(value) => {
+                    setWorkerTypeFilter(value);
+                    pagination.resetPage();
+                  }}
+                  options={[
+                    { value: "all", label: t("allWorkerTypes") },
+                    { value: "INTERNAL", label: t("internal") },
+                    { value: "EXTERNAL", label: t("external") },
+                  ]}
+                />
+                <TableControlSelect
+                  label={tDataTable("sortBy")}
+                  value={sortBy}
+                  icon={ArrowUpDown}
+                  active={sortBy !== "manual"}
+                  onValueChange={(value) => {
+                    setSortBy(value);
+                    pagination.resetPage();
+                  }}
+                  options={[
+                    { value: "manual", label: t("sortManual") },
+                    { value: "nameAsc", label: t("sortNameAsc") },
+                    { value: "nameDesc", label: t("sortNameDesc") },
+                    { value: "createdNewest", label: t("sortCreatedNewest") },
+                    { value: "createdOldest", label: t("sortCreatedOldest") },
+                    { value: "type", label: t("sortType") },
+                  ]}
+                />
+                {isFiltered && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setWorkerTypeFilter("all");
+                      pagination.resetPage();
+                    }}
+                  >
+                    <X data-icon="inline-start" aria-hidden="true" />
+                    {tDataTable("clearFilters")}
+                  </Button>
+                )}
+              </>
+            )}
             {onBack && (
-              <Button variant="secondary" onClick={onBack}>
+              <Button
+                variant="secondary"
+                className="w-full @md/page:w-auto"
+                onClick={onBack}
+              >
                 {t("backToSchedule")}
               </Button>
             )}
-            <Button onClick={() => handleOpenDrawer(undefined)}>
+            <Button
+              className="w-full @md/page:w-auto"
+              onClick={() => handleOpenDrawer(undefined)}
+            >
               <Plus data-icon="inline-start" />
               {t("createWorker")}
             </Button>
-          </div>
-        }
-      />
+        </div>
+      </PageToolbar>
 
       {loading ? (
-        <div
-          role="status"
-          aria-label={t("loading")}
-          className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
-        >
-          <Skeleton className="h-5 w-36" />
-          {Array.from({ length: 5 }, (_, row) => (
-            <div
-              key={row}
-              className="grid grid-cols-2 items-center gap-4 border-b border-border-subtle py-3 lg:grid-cols-5"
-            >
-              <Skeleton className="h-4 w-32 max-w-full" />
-              <Skeleton className="h-4 w-40 max-w-full" />
-              <Skeleton className="hidden h-4 w-24 lg:block" />
-              <Skeleton className="hidden h-4 w-20 lg:block" />
-              <Skeleton className="hidden h-4 w-20 lg:block" />
-            </div>
-          ))}
-          <span className="sr-only">{t("loading")}</span>
-        </div>
+        <ResponsiveTableSkeleton label={t("loading")} columns={6} />
       ) : fetchFailed ? (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
@@ -399,16 +402,23 @@ export default function WorkerManagementPage({
             </Button>
           </EmptyContent>
         </Empty>
+      ) : filteredWorkers.length === 0 ? (
+        <Empty variant="inline">
+          <EmptyTitle>{t("noFilteredResults")}</EmptyTitle>
+          <EmptyDescription>{t("adjustSearch")}</EmptyDescription>
+        </Empty>
       ) : (
         <TableSurface>
           <Reorderable {...reordering}>
-            <ul className="flex flex-col divide-y divide-border-subtle lg:hidden">
-              {workers.map((worker) => {
+            <ul aria-label={t("title")} className="flex flex-col divide-y divide-border-subtle @5xl/page:hidden">
+              {visibleWorkers.map((worker) => {
                 const label = t("openActions", { name: worker.name });
                 return (
                   <ReorderableItem id={worker.id} key={worker.id}>
-                    <li className="flex min-w-0 items-center gap-1 px-2 py-1.5">
-                      <ReorderableHandle title={t("temporaryOrder")} />
+                    <li className="flex min-w-0 items-center gap-2 px-3 py-3">
+                      {reorderEnabled && (
+                        <ReorderableHandle title={t("temporaryOrder")} />
+                      )}
                       <Button
                         variant="ghost"
                         size="row"
@@ -457,60 +467,119 @@ export default function WorkerManagementPage({
               })}
             </ul>
           </Reorderable>
-          <div className="hidden overflow-x-auto lg:block">
-            <Table reordering={reordering}>
+          <div className="hidden overflow-x-auto @5xl/page:block">
+            <Table reordering={reorderEnabled ? reordering : undefined}>
               <TableCaption className="sr-only">{t("title")}</TableCaption>
               <TableHeader className="sticky top-0 z-10">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id} colSpan={header.colSpan} className={header.column.id === "drag" ? "w-px" : header.column.id === "actions" ? "text-right" : undefined}>
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(
-                              header.column.columnDef.header,
-                              header.getContext(),
-                            )}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
+                <TableRow>
+                  {reorderEnabled && (
+                    <TableHead className="w-px">
+                      <span className="sr-only">{t("columnReorder")}</span>
+                    </TableHead>
+                  )}
+                  <TableHead>{t("columnName")}</TableHead>
+                  <TableHead>{t("columnPhone")}</TableHead>
+                  <TableHead>{t("columnType")}</TableHead>
+                  <TableHead>{t("columnCreated")}</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">{t("columnActions")}</span>
+                  </TableHead>
+                </TableRow>
               </TableHeader>
               <TableBody>
-                {table.getRowModel().rows.map((row) => (
+                {visibleWorkers.map((worker) => (
                   <TableRow
-                    key={row.id}
-                    reorderId={row.id}
-                    tabIndex={0}
-                    className="cursor-pointer"
-                    onClick={() => handleOpenDrawer(row.original)}
-                    onKeyDown={(event) => {
-                      if (event.target !== event.currentTarget) return;
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        handleOpenDrawer(row.original);
-                      }
-                    }}
+                    key={worker.id}
+                    reorderId={reorderEnabled ? worker.id : undefined}
+                    interactive
+                    onActivate={() => handleOpenDrawer(worker)}
                   >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cell.column.id === "actions" ? "text-right" : undefined}
-                        onClick={(event) => {
-                          if (cell.column.id === "actions" || cell.column.id === "drag") {
-                            event.stopPropagation();
-                          }
-                        }}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    {reorderEnabled && (
+                      <TableCell className="w-px">
+                        <TableDragHandle title={t("temporaryOrder")} />
                       </TableCell>
-                    ))}
+                    )}
+                    <TableCell
+                      interactive
+                      onClick={() => handleOpenDrawer(worker)}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarFallback>
+                            {worker.name
+                              .split(" ")
+                              .map((part) => part[0])
+                              .slice(0, 2)
+                              .join("")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="grid min-w-0 gap-0.5">
+                          <span className="truncate font-medium">
+                            {worker.name}
+                          </span>
+                          <span className="truncate text-sm text-muted-foreground">
+                            {worker.email}
+                          </span>
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      interactive
+                      onClick={() => handleOpenDrawer(worker)}
+                    >
+                      {worker.phone ?? "—"}
+                    </TableCell>
+                    <TableCell
+                      interactive
+                      onClick={() => handleOpenDrawer(worker)}
+                    >
+                      <Badge variant="outline">
+                        {t(worker.type.toLowerCase())}
+                      </Badge>
+                    </TableCell>
+                    <TableCell
+                      interactive
+                      onClick={() => handleOpenDrawer(worker)}
+                    >
+                      <time
+                        dateTime={new Date(worker.createdAt).toISOString()}
+                        className="whitespace-nowrap text-muted-foreground"
+                      >
+                        {createdAtFormatter.format(new Date(worker.createdAt))}
+                      </time>
+                    </TableCell>
+                    <TableCell
+                      className="text-right"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <div className="flex justify-end">
+                        <WorkerActions
+                          label={t("openActions", { name: worker.name })}
+                          editLabel={tCommon("edit")}
+                          removeLabel={tCommon("remove")}
+                          onEdit={() => handleOpenDrawer(worker)}
+                          onDelete={() => handleRequestDelete(worker)}
+                        />
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
         </TableSurface>
+      )}
+      {!loading && !fetchFailed && workers.length > 0 && (
+        <TablePagination
+          totalCount={workers.length}
+          filteredCount={filteredWorkers.length}
+          isFiltered={isFiltered}
+          pageIndex={pagination.pageIndex}
+          pageSize={pagination.pageSize}
+          pageCount={pagination.pageCount}
+          onPageIndexChange={pagination.onPageIndexChange}
+          onPageSizeChange={pagination.onPageSizeChange}
+        />
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} direction="right">
