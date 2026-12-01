@@ -45,7 +45,7 @@ uploads, work logs, checklists, notifications, and reporting.
 | Destructive actions | Upload removal, section/worker/organization deletion | Some local destructive colors and blue delete confirmations | Existing destructive variants; AlertDialogAction accepts Button variant | Change appearance only; confirmation logic retained |
 | Input | Maintenance, auth, settings, stock, workers | Shared default already coherent; checklist removed border and focus ring locally | Retain default; `variant="inline"` preserves the focus ring | Add inline variant, retain `controlSize` |
 | Textarea | Maintenance and forms | Shared 16px radius/80px minimum already correct | Keep existing default | Retain |
-| Select/Combobox/search | Forms, global Command, filters | Triggers coherent; option rows smaller than Command items | Retain trigger geometry; options min 36px/44px coarse pointer | Central row minimum; no search logic change |
+| Select/Combobox/search | Forms, global Command, filters | Selector popup surfaces and option rows had inconsistent corner treatment | Keep control radii on triggers; use `rounded-xl` popup surfaces and `rounded-md` option rows | Shared primitives; retain 36px/44px option minimums and all selection behavior |
 | Date/time | Maintenance dates | Calendar intentionally denser than form triggers | Keep default trigger and compact time fields; 36px calendar grid | Retain bounded-grid exception |
 | Tabs/toggles/groups | Maintenance sheet and Inventory | Inventory tab labels could overflow their narrow list in Portuguese | Keep concentric 20/16px tabs and connected seams; allow labels to shrink, and use concise localized Inventory tab labels in narrow page containers | Preserve the full accessible tab names |
 | Checkbox/radio/switch | Checklists and installed primitives | Different geometry reflects different purposes | Square checkbox, circular radio, pill switch | Retain; do not make all indicators pills |
@@ -266,9 +266,8 @@ limits; they must not move the enclosing page's left boundary.
 | Card | `rounded-xl`, 12px | Restrained structural surface |
 | Table surface | `rounded-xl`, 12px | Grouped information |
 | Alert, Empty, Attachment | `rounded-lg`, 8px | Grouped information |
-| Dropdown menu surfaces | `rounded-xl`, 12px | Match the card/table surface used by row actions |
-| Popovers, selects, tooltips, badges, navigation, task entries | `rounded-md`, 6px where specified | Compact floating and metadata surfaces |
-| Dropdown menu items, checkbox | `rounded-md`, 6px | Hover/focus surfaces remain inset within the menu radius |
+| Dropdown, Select, Combobox, Command, and Popover surfaces | `rounded-xl`, 12px | Match the card/table surface used by selection menus and row actions |
+| Option/menu rows, checkbox, tooltips, badges, navigation, task entries | `rounded-md`, 6px where specified | Hover/focus surfaces remain inset within popup surfaces |
 | Radio/switch/avatar/progress | Fully rounded | Shape communicates function |
 | Sheet | `rounded-sheet`, 24px from 640px; flush below 640px | Shared default, 12px viewport inset |
 
@@ -334,7 +333,7 @@ the redundant visible border but retains the shared focus ring.
 InputGroup owns the border/radius; use InputGroupInput and InputGroupAddon.
 Combobox and MultiSelect own their wrapping/chip composition. Menu, Select,
 Combobox and Command option rows have minimum 36px heights (44px on coarse
-pointers), with 4px inner corners and standard keyboard/disabled states.
+pointers), with 6px inner corners and standard keyboard/disabled states.
 
 Tabs use a 40px/20px outer list with 4px inset and 16px triggers. Triggers must
 be inside TabsList. Maintenance panels remain mounted while inactive so draft

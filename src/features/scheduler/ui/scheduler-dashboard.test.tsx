@@ -7,6 +7,7 @@ import messages from "@/i18n/messages/en.json";
 import { SchedulerStoreProvider } from "../store/scheduler-provider";
 import type { Equipment, MaintenanceEntry } from "../types";
 import { SchedulerDashboard } from "./scheduler-dashboard";
+import { semanticTones } from "@/components/ui/semantic-tones";
 
 const navigation = vi.hoisted(() => ({
   query: "",
@@ -157,6 +158,7 @@ describe("SchedulerDashboard maintenance alerts", () => {
 
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveClass(...semanticTones.danger.alert.split(" "));
     expect(alerts[0]).toHaveClass(
       "has-[>svg]:grid-cols-[1rem_minmax(0,1fr)]",
       "@lg/page:has-[>svg]:grid-cols-[1rem_minmax(0,1fr)_auto]",
@@ -169,6 +171,11 @@ describe("SchedulerDashboard maintenance alerts", () => {
       }),
     ).toBeInTheDocument();
     expect(within(alerts[0]).getByText("2 scheduled tasks are overdue")).toBeInTheDocument();
+    const description = alerts[0].querySelector(
+      '[data-slot="alert-description"]',
+    );
+    expect(description).toHaveClass("text-sm");
+    expect(description).not.toHaveClass("text-xs", "!text-muted-foreground");
 
     expect(within(alerts[0]).queryByText("TEST EMAIL")).not.toBeInTheDocument();
     const overdueLink = within(alerts[0]).getByRole("link", {

@@ -120,7 +120,7 @@ export function SchedulerDashboard({
       >
         {overdueTask && (
           <Alert
-            variant="destructive"
+            variant="danger"
             className="min-w-0 has-[>svg]:grid-cols-[1rem_minmax(0,1fr)] @lg/page:has-[>svg]:grid-cols-[1rem_minmax(0,1fr)_auto]"
           >
             <CircleAlert aria-hidden="true" />
@@ -131,7 +131,7 @@ export function SchedulerDashboard({
             >
               {t("nextMaintenance.overdueTitle")}
             </AlertTitle>
-            <AlertDescription className="min-w-0 gap-1 text-xs !text-muted-foreground">
+            <AlertDescription className="min-w-0 gap-1">
               <span className="text-foreground">
                 {t("nextMaintenance.overdue", {
                   count: overdueTasks.length,
