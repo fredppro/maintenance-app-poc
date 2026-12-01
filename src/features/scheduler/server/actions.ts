@@ -66,7 +66,7 @@ async function syncMaintenancePointDefinitions(
     where: { equipmentId, organizationId, isActive: true },
     select: { id: true, name: true },
   });
-  const existingIds = new Set(existing.map((point) => point.id));
+  const validPointIds = new Set(existing.map((point) => point.id));
   const activeByName = new Map(
     existing.map((point) => [point.name.toLowerCase(), point.id]),
   );
@@ -76,17 +76,23 @@ async function syncMaintenancePointDefinitions(
       normalizedPoints.push(point);
       continue;
     }
-    const sameNameId = activeByName.get(point.name.toLowerCase()) ??
+    const sameNameId =
+      activeByName.get(point.name.toLowerCase()) ??
       (await tx.equipmentMaintenancePoint.findFirst({
         where: { equipmentId, organizationId, name: point.name, isActive: false },
         select: { id: true },
       }))?.id ?? null;
-    normalizedPoints.push(sameNameId ? { ...point, id: sameNameId } : point);
+    if (sameNameId) {
+      validPointIds.add(sameNameId);
+      normalizedPoints.push({ ...point, id: sameNameId });
+    } else {
+      normalizedPoints.push(point);
+    }
   }
   const incomingIds = new Set(
     normalizedPoints.flatMap((point) => point.id ? [point.id] : []),
   );
-  const unknownId = [...incomingIds].find((id) => !existingIds.has(id));
+  const unknownId = [...incomingIds].find((id) => !validPointIds.has(id));
   if (unknownId) {
     throw new Error("Maintenance point not found in the active organization");
   }

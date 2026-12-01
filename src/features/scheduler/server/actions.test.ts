@@ -356,6 +356,56 @@ describe("scheduler server actions", () => {
       expect(taskChecklistUpdate).not.toHaveBeenCalled();
     });
 
+    it("reactivates a removed maintenance point when it is added again by name", async () => {
+      vi.spyOn(prisma, "$transaction").mockImplementation(
+        (callback) => callback(prisma as never),
+      );
+      vi.spyOn(prisma.equipment, "update").mockResolvedValue({
+        id: "eq-2",
+        name: "Press",
+      } as never);
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findMany").mockResolvedValue(
+        [],
+      );
+      vi.spyOn(prisma.equipmentMaintenancePoint, "findFirst").mockResolvedValue({
+        id: "point-removed",
+      } as never);
+      const pointUpdate = vi
+        .spyOn(prisma.equipmentMaintenancePoint, "update")
+        .mockResolvedValue({ id: "point-removed" } as never);
+      const pointCreate = vi.spyOn(prisma.equipmentMaintenancePoint, "create");
+      vi.spyOn(prisma.equipmentPointChecklistItem, "updateMany").mockResolvedValue({
+        count: 0,
+      });
+
+      await updateEquipment("eq-2", {
+        name: "Press",
+        maintenancePoints: [
+          { name: "Hydraulic line", checklistItems: [] },
+        ],
+      });
+
+      expect(prisma.equipmentMaintenancePoint.findFirst).toHaveBeenCalledWith({
+        where: {
+          equipmentId: "eq-2",
+          organizationId: "org-1",
+          name: "Hydraulic line",
+          isActive: false,
+        },
+        select: { id: true },
+      });
+      expect(pointUpdate).toHaveBeenCalledWith({
+        where: { id: "point-removed", organizationId: "org-1" },
+        data: {
+          name: "Hydraulic line",
+          description: null,
+          sortOrder: 0,
+          isActive: true,
+        },
+      });
+      expect(pointCreate).not.toHaveBeenCalled();
+    });
+
     describe("relocateEquipment", () => {
       const current = {
         id: "eq-1",
