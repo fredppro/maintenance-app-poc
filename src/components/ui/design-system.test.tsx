@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Check } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import { Badge } from "./badge";
@@ -78,13 +79,16 @@ describe("design-system contracts", () => {
     expect(screen.getByRole("table").closest("[data-slot=table-surface]")).toHaveClass("rounded-xl");
   });
 
-  it("supports accessible row activation without intercepting nested actions", () => {
-    const onActivate = vi.fn();
+  it("keeps table rows semantic and exposes record activation through a named button", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
     render(
       <Table>
         <TableBody>
-          <TableRow interactive onActivate={onActivate}>
-            <TableCell interactive onClick={onActivate}>Equipment row</TableCell>
+          <TableRow>
+            <TableCell>
+              <Button onClick={onEdit}>Edit equipment</Button>
+            </TableCell>
             <TableCell>
               <Button aria-label="Row actions">Actions</Button>
             </TableCell>
@@ -93,20 +97,14 @@ describe("design-system contracts", () => {
       </Table>,
     );
 
-    const row = screen.getByRole("row", { name: /Equipment row/ });
-    expect(row).toHaveAttribute("tabindex", "0");
-    expect(row).toHaveAttribute("data-interactive", "true");
-    expect(row).toHaveClass("cursor-pointer", "focus-visible:ring-2");
+    const row = screen.getByRole("row", { name: /Edit equipment Actions/ });
+    expect(row).not.toHaveAttribute("tabindex");
 
     fireEvent.click(screen.getByRole("button", { name: "Row actions" }));
-    expect(onActivate).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByText("Equipment row"));
-    expect(onActivate).toHaveBeenCalledOnce();
-    fireEvent.keyDown(row, { key: "Enter" });
-    expect(onActivate).toHaveBeenCalledTimes(2);
-    fireEvent.keyDown(row, { key: " " });
-    expect(onActivate).toHaveBeenCalledTimes(3);
+    expect(onEdit).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: "Edit equipment" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onEdit).toHaveBeenCalledOnce();
   });
 
   it("keeps table loading skeletons aligned to the responsive table/list threshold", () => {

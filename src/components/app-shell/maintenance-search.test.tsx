@@ -55,6 +55,8 @@ describe("MaintenanceSearch", () => {
     const trigger = screen.getByRole("button", { name: /Search maintenance/ });
     expect(trigger).toHaveAttribute("aria-keyshortcuts", "Meta+K");
     expect(trigger).toHaveAccessibleName(`${messages.Search.placeholder} ⌘K`);
+    expect(trigger).toHaveTextContent(messages.Search.triggerLabel);
+    expect(trigger).toHaveClass("min-w-28", "shrink-0");
     expect(trigger).toHaveTextContent("⌘K");
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "Search maintenance" })).toHaveAccessibleDescription(messages.Search.description);

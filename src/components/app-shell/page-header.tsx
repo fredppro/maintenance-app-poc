@@ -24,8 +24,8 @@ export function PageHeader({
       className={cn(
         "flex min-w-0 shrink-0 gap-3",
         layout === "compact"
-          ? "flex-row flex-wrap items-center justify-between"
-          : "flex-col lg:flex-row lg:items-start lg:justify-between lg:gap-x-4",
+          ? "flex-col @md/page:flex-row @md/page:flex-wrap @md/page:items-center @md/page:justify-between"
+          : "flex-col @xl/page:flex-row @xl/page:items-start @xl/page:justify-between @xl/page:gap-x-4",
       )}
     >
       <div className="min-w-0 max-w-prose flex-1">
@@ -39,7 +39,7 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 @xl/page:shrink-0">{actions}</div>
       )}
     </div>
   );
@@ -56,7 +56,7 @@ export function PageToolbar({
     <div
       data-slot="page-toolbar"
       className={cn(
-        "flex min-w-0 flex-col gap-3 @md/page:flex-row @md/page:items-center",
+        "flex min-w-0 flex-col gap-3 @lg/page:flex-row @lg/page:flex-wrap @lg/page:items-center",
         className,
       )}
     >
@@ -82,7 +82,7 @@ export function PageSearch({
     <div
       data-slot="page-search"
       className={cn(
-        "w-full min-w-0 @md/page:min-w-64 @md/page:flex-1",
+        "w-full min-w-0 @lg/page:min-w-52 @lg/page:flex-1",
         className,
       )}
     >

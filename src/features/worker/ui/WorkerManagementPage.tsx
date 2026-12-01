@@ -31,13 +31,14 @@ import {
   PageToolbar,
 } from "@/components/app-shell/page-header";
 import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -59,6 +60,7 @@ import { TableRowActions } from "@/components/ui/table-row-actions";
 import { mergeVisibleReorder, Reorderable, ReorderableHandle, ReorderableItem } from "@/components/ui/reorderable";
 import { ResponsiveTableSkeleton } from "@/components/ui/responsive-table-skeleton";
 import {
+  TableControlGroup,
   TableControlSelect,
   TablePagination,
   useTablePagination,
@@ -291,7 +293,7 @@ export default function WorkerManagementPage({
         title={t("title")}
         description={t("description")}
       />
-      <PageToolbar className={workers.length > 0 ? "justify-between @md/page:flex-wrap" : "justify-end"}>
+      <PageToolbar className={workers.length > 0 ? "justify-between @lg/page:flex-wrap" : "justify-end"}>
         {workers.length > 0 && (
           <PageSearch
             value={searchQuery}
@@ -303,9 +305,9 @@ export default function WorkerManagementPage({
             placeholder={t("searchPlaceholder")}
           />
         )}
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @md/page:w-auto">
-            {workers.length > 0 && (
-              <>
+        <div className="flex w-full min-w-0 flex-col gap-2 @lg/page:w-auto @lg/page:flex-row @lg/page:items-center">
+          {workers.length > 0 && (
+            <TableControlGroup>
                 <TableControlSelect
                   label={t("filterWorkerType")}
                   value={workerTypeFilter}
@@ -344,6 +346,7 @@ export default function WorkerManagementPage({
                     type="button"
                     variant="ghost"
                     size="xs"
+                    className="w-full @lg/page:w-auto"
                     onClick={() => {
                       setSearchQuery("");
                       setWorkerTypeFilter("all");
@@ -354,24 +357,26 @@ export default function WorkerManagementPage({
                     {tDataTable("clearFilters")}
                   </Button>
                 )}
-              </>
-            )}
+            </TableControlGroup>
+          )}
+          <div className="flex w-full min-w-0 flex-col gap-2 @md/page:w-auto @md/page:flex-row @md/page:self-end @lg/page:self-auto">
             {onBack && (
               <Button
                 variant="secondary"
-                className="w-full @md/page:w-auto"
+                className="w-full @lg/page:w-auto"
                 onClick={onBack}
               >
                 {t("backToSchedule")}
               </Button>
             )}
             <Button
-              className="w-full @md/page:w-auto"
+              className="w-full @lg/page:w-auto"
               onClick={() => handleOpenDrawer(undefined)}
             >
               <Plus data-icon="inline-start" />
               {t("createWorker")}
             </Button>
+          </div>
         </div>
       </PageToolbar>
 
@@ -491,19 +496,21 @@ export default function WorkerManagementPage({
                   <TableRow
                     key={worker.id}
                     reorderId={reorderEnabled ? worker.id : undefined}
-                    interactive
-                    onActivate={() => handleOpenDrawer(worker)}
                   >
                     {reorderEnabled && (
                       <TableCell className="w-px">
                         <TableDragHandle title={t("temporaryOrder")} />
                       </TableCell>
                     )}
-                    <TableCell
-                      interactive
-                      onClick={() => handleOpenDrawer(worker)}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="row"
+                        className="w-full min-w-0 justify-start"
+                        aria-label={`${tCommon("edit")} ${worker.name}`}
+                        onClick={() => handleOpenDrawer(worker)}
+                      >
                         <Avatar className="size-8 shrink-0">
                           <AvatarFallback>
                             {worker.name
@@ -521,26 +528,17 @@ export default function WorkerManagementPage({
                             {worker.email}
                           </span>
                         </span>
-                      </div>
+                      </Button>
                     </TableCell>
-                    <TableCell
-                      interactive
-                      onClick={() => handleOpenDrawer(worker)}
-                    >
+                    <TableCell>
                       {worker.phone ?? "—"}
                     </TableCell>
-                    <TableCell
-                      interactive
-                      onClick={() => handleOpenDrawer(worker)}
-                    >
+                    <TableCell>
                       <Badge variant="outline">
                         {t(worker.type.toLowerCase())}
                       </Badge>
                     </TableCell>
-                    <TableCell
-                      interactive
-                      onClick={() => handleOpenDrawer(worker)}
-                    >
+                    <TableCell>
                       <time
                         dateTime={new Date(worker.createdAt).toISOString()}
                         className="whitespace-nowrap text-muted-foreground"
@@ -548,10 +546,7 @@ export default function WorkerManagementPage({
                         {createdAtFormatter.format(new Date(worker.createdAt))}
                       </time>
                     </TableCell>
-                    <TableCell
-                      className="text-right"
-                      onClick={(event) => event.stopPropagation()}
-                    >
+                    <TableCell className="text-right">
                       <div className="flex justify-end">
                         <WorkerActions
                           label={t("openActions", { name: worker.name })}
@@ -582,38 +577,40 @@ export default function WorkerManagementPage({
         />
       )}
 
-      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} direction="right">
-        <DrawerContent className="w-full sm:max-w-md">
-          <DrawerHeader>
-            <DrawerTitle>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <SheetContent
+          side="right"
+          closeLabel={tCommon("close")}
+          className="sm:max-w-md"
+        >
+          <SheetHeader>
+            <SheetTitle>
               {selectedWorker ? t("editWorker") : t("createWorker")}
-            </DrawerTitle>
-            <DrawerDescription>{t("drawerDescription")}</DrawerDescription>
-          </DrawerHeader>
+            </SheetTitle>
+            <SheetDescription>{t("drawerDescription")}</SheetDescription>
+          </SheetHeader>
 
-          <div className="h-full overflow-y-auto px-4 pb-4">
+          <SheetBody>
             <CreateUpdateWorker
               initialData={selectedWorker}
               onSaved={handleSaved}
             />
-          </div>
+          </SheetBody>
 
-          <DrawerFooter>
-            <div className="flex w-full items-center justify-end gap-2">
-              <Button
-                variant="ghost"
-                onClick={() => setDrawerOpen(false)}
-                type="button"
-              >
-                {tCommon("cancel")}
-              </Button>
-              <Button type="submit" form="worker-form">
-                {selectedWorker ? tCommon("save") : t("createWorker")}
-              </Button>
-            </div>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+          <SheetFooter>
+            <Button
+              variant="ghost"
+              onClick={() => setDrawerOpen(false)}
+              type="button"
+            >
+              {tCommon("cancel")}
+            </Button>
+            <Button type="submit" form="worker-form">
+              {selectedWorker ? tCommon("save") : t("createWorker")}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>

@@ -172,15 +172,41 @@ describe("EquipmentPageClient", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("editing Lathe");
   });
 
-  it("opens the existing edit experience when an interactive table row is activated", async () => {
+  it("opens the edit experience from a named keyboard-accessible table action", async () => {
     const user = userEvent.setup();
     renderPage({ equipment });
     const row = screen.getByRole("row", { name: /Press/ });
 
-    expect(row).toHaveAttribute("data-interactive", "true");
-    await user.click(within(row).getByText("Press"));
+    expect(row).not.toHaveAttribute("tabindex");
+    within(row).getByRole("button", { name: "Edit Press" }).focus();
+    await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog")).toHaveTextContent("editing Press");
   });
+
+  it.each(["__all__", "__none__"])(
+    "filters a literal category named %s instead of treating it as a control value",
+    async (categoryName) => {
+      const user = userEvent.setup();
+      const categorized = [
+        ...equipment,
+        {
+          id: "special",
+          name: "Special machine",
+          category: categoryName,
+          sectionId: null,
+          imageFileId: null,
+        },
+      ] as Equipment[];
+      renderPage({ equipment: categorized });
+
+      await chooseOption(user, "Filter by category", 3);
+
+      const list = screen.getByRole("list", { name: "Equipment" });
+      expect(within(list).getByText("Special machine")).toBeInTheDocument();
+      expect(within(list).queryByText("Press")).not.toBeInTheDocument();
+      expect(within(list).queryByText("Lathe")).not.toBeInTheDocument();
+    },
+  );
 
   it("combines category filters, sorting, result counts, and pagination", async () => {
     const manyEquipment = Array.from({ length: 12 }, (_, index) => {

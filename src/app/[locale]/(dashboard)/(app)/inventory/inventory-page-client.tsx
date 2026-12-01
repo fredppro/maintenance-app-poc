@@ -47,6 +47,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
 import { ResponsiveTableSkeleton } from "@/components/ui/responsive-table-skeleton";
 import {
+  TableControlGroup,
   TableControlSelect,
   TablePagination,
   useTablePagination,
@@ -393,12 +394,22 @@ export function InventoryPageClient() {
         }}
         className="flex flex-col gap-section"
       >
-        <TabsList aria-label={t("viewOptions")} className="w-full sm:w-fit">
-          <TabsTrigger value="stock">{t("stockTitle")}</TabsTrigger>
-          <TabsTrigger value="planned">{t("plannedMaterialsTitle")}</TabsTrigger>
+        <TabsList aria-label={t("viewOptions")} className="w-full @md/page:w-fit">
+          <TabsTrigger value="stock" aria-label={t("stockTitle")}>
+            <span className="hidden @sm/page:inline">{t("stockTitle")}</span>
+            <span className="@sm/page:hidden">{t("stockTitleCompact")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="planned" aria-label={t("plannedMaterialsTitle")}>
+            <span className="hidden @sm/page:inline">
+              {t("plannedMaterialsTitle")}
+            </span>
+            <span className="@sm/page:hidden">
+              {t("plannedMaterialsTitleCompact")}
+            </span>
+          </TabsTrigger>
         </TabsList>
 
-        <PageToolbar className="justify-between @md/page:flex-wrap">
+        <PageToolbar className="justify-between @lg/page:flex-wrap">
           <PageSearch
             value={query}
             onValueChange={(value) => {
@@ -409,9 +420,10 @@ export function InventoryPageClient() {
             label={t("search")}
             placeholder={t("search")}
           />
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @md/page:w-auto">
-            {inventoryView === "stock" && items.length > 0 && (
-              <>
+          <div className="flex w-full min-w-0 flex-col gap-2 @lg/page:w-auto @lg/page:flex-row @lg/page:items-center">
+            <TableControlGroup>
+              {inventoryView === "stock" && items.length > 0 && (
+                <>
                 <TableControlSelect
                   label={t("filterStock")}
                   value={stockFilter}
@@ -445,46 +457,48 @@ export function InventoryPageClient() {
                     { value: "reorderPointAsc", label: t("sortReorderPointAsc") },
                   ]}
                 />
-              </>
-            )}
-            {inventoryView === "planned" && rows.length > 0 && (
-              <TableControlSelect
-                label={tDataTable("sortBy")}
-                value={plannedSort}
-                icon={ArrowUpDown}
-                active={plannedSort !== "nameAsc"}
-                onValueChange={(value) => {
-                  setPlannedSort(value);
-                  plannedPagination.resetPage();
-                }}
-                options={[
-                  { value: "nameAsc", label: t("sortPlannedName") },
-                  { value: "quantityDesc", label: t("sortPlannedQuantity") },
-                  { value: "tasksDesc", label: t("sortPlannedTasks") },
-                  { value: "costDesc", label: t("sortPlannedCost") },
-                ]}
-              />
-            )}
-            {(inventoryView === "stock" ? stockFiltered : plannedFiltered) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => {
-                  setQuery("");
-                  setStockFilter("all");
-                  stockPagination.resetPage();
-                  plannedPagination.resetPage();
-                }}
-              >
-                <X data-icon="inline-start" aria-hidden="true" />
-                {tDataTable("clearFilters")}
-              </Button>
-            )}
+                </>
+              )}
+              {inventoryView === "planned" && rows.length > 0 && (
+                <TableControlSelect
+                  label={tDataTable("sortBy")}
+                  value={plannedSort}
+                  icon={ArrowUpDown}
+                  active={plannedSort !== "nameAsc"}
+                  onValueChange={(value) => {
+                    setPlannedSort(value);
+                    plannedPagination.resetPage();
+                  }}
+                  options={[
+                    { value: "nameAsc", label: t("sortPlannedName") },
+                    { value: "quantityDesc", label: t("sortPlannedQuantity") },
+                    { value: "tasksDesc", label: t("sortPlannedTasks") },
+                    { value: "costDesc", label: t("sortPlannedCost") },
+                  ]}
+                />
+              )}
+              {(inventoryView === "stock" ? stockFiltered : plannedFiltered) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="w-full @lg/page:w-auto"
+                  onClick={() => {
+                    setQuery("");
+                    setStockFilter("all");
+                    stockPagination.resetPage();
+                    plannedPagination.resetPage();
+                  }}
+                >
+                  <X data-icon="inline-start" aria-hidden="true" />
+                  {tDataTable("clearFilters")}
+                </Button>
+              )}
+            </TableControlGroup>
             {inventoryView === "stock" && (
               <Button
                 onClick={() => setCreateOpen(true)}
-                className="w-full shrink-0 @md/page:w-auto"
+                className="w-full shrink-0 @md/page:w-auto @md/page:self-end @lg/page:self-auto"
               >
                 <Plus data-icon="inline-start" />
                 {t("addInventoryItem")}
@@ -564,7 +578,11 @@ export function InventoryPageClient() {
                   ) : (
                     <AlertCircle aria-hidden="true" />
                   )}
-                  <AlertTitle role="heading" aria-level={4}>
+                  <AlertTitle
+                    role="heading"
+                    aria-level={4}
+                    className="line-clamp-none break-words"
+                  >
                     {lowStock.length === 0
                       ? t("allStockHealthy")
                       : t("reorderCount", { count: lowStock.length })}

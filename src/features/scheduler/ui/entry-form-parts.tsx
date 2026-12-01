@@ -839,13 +839,13 @@ export function DailyHoursEditor({
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <span className="font-medium">
-          {t("dailyHours.total")}: {totalHours.toLocaleString()} h
+          {t("dailyHours.total")}: {totalHours.toLocaleString(locale)} h
         </span>
         {[...totals.entries()].map(([workerId, hours]) => (
           <span key={workerId} className="text-muted-foreground">
             {workers.find((worker) => worker.id === workerId)?.name ??
               t("dailyHours.unknownWorker")}
-            : {hours.toLocaleString()} h
+            : {hours.toLocaleString(locale)} h
           </span>
         ))}
       </div>

@@ -66,11 +66,11 @@ export function MaintenanceSearch() {
           variant="outline"
           aria-label={`${t("placeholder")}${query ? ` ${query}` : ""} ${apple ? "⌘K" : "Ctrl+K"}`}
           aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
-          className="w-control justify-start gap-2 px-0 pointer-coarse:min-w-control-lg @xl/shell:w-44 @xl/shell:px-control-padding @2xl/shell:w-56 @5xl/shell:w-72"
+          className="w-control min-w-28 shrink-0 justify-start gap-2 px-control-padding pointer-coarse:min-w-control-lg @md/shell:w-36 @xl/shell:w-44 @2xl/shell:w-56 @5xl/shell:w-72"
         >
-          <Search data-icon="inline-start" className="mx-auto text-muted-foreground @xl/shell:mx-0" />
-          <span className="hidden min-w-0 flex-1 truncate text-left font-normal text-muted-foreground @xl/shell:block">
-            {query || t("placeholder")}
+          <Search data-icon="inline-start" className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-left font-normal text-muted-foreground">
+            {query || t("triggerLabel")}
           </span>
           <Kbd aria-hidden="true" className="hidden shrink-0 @xl/shell:inline-flex">
             {apple ? "⌘K" : "Ctrl+K"}

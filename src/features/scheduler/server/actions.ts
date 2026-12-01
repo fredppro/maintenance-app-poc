@@ -341,7 +341,15 @@ export async function getInventoryItems() {
   const { db, organizationId, siteId } = await getTenantContext("viewMaintenance");
   return db.inventoryItem.findMany({
     where: { organizationId, siteId },
-    include: { vendor: true },
+    select: {
+      id: true,
+      name: true,
+      reference: true,
+      unit: true,
+      onHand: true,
+      reorderPoint: true,
+      vendor: { select: { id: true, name: true } },
+    },
     orderBy: { name: "asc" },
   });
 }

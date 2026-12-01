@@ -227,6 +227,7 @@
   "Search": {
     "title": "Pesquisar manutenções",
     "placeholder": "Pesquisar manutenções…",
+    "triggerLabel": "Pesquisar",
     "description": "Encontre manutenções pelo título, equipamento, categoria, nome ou email do trabalhador. A pesquisa também filtra o calendário.",
     "results": "Tarefas de manutenção",
     "keyboardHint": "Use as setas para navegar e Enter para abrir",
@@ -716,7 +717,8 @@
     },
     "noContext": "Sem local",
     "switchContext": "Mudar de local",
-    "toggleSidebar": "Alternar barra lateral"
+    "toggleSidebar": "Alternar barra lateral",
+    "skipToContent": "Saltar para o conteúdo principal"
   },
   "EquipmentPage": {
     "title": "Equipamentos",
@@ -778,7 +780,9 @@
     "search": "Pesquisar materiais…",
     "viewOptions": "Vista do inventário",
     "stockTitle": "Catálogo de stock",
+    "stockTitleCompact": "Stock",
     "plannedMaterialsTitle": "Materiais planeados",
+    "plannedMaterialsTitleCompact": "Planeados",
     "lowStockTitle": "Lembretes de compra",
     "allStockHealthy": "Todos os níveis de stock estão saudáveis",
     "allStockHealthyDescription": "{count, plural, one {Não é necessário repor o artigo em stock.} other {Não é necessário repor nenhum dos # artigos em stock.}}",

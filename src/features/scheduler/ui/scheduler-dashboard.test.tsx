@@ -157,6 +157,10 @@ describe("SchedulerDashboard maintenance alerts", () => {
 
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveClass(
+      "has-[>svg]:grid-cols-[1rem_minmax(0,1fr)]",
+      "@lg/page:has-[>svg]:grid-cols-[1rem_minmax(0,1fr)_auto]",
+    );
     expect(alerts[0].querySelector(":scope > svg")).toBeInTheDocument();
     expect(
       within(alerts[0]).getByRole("heading", {
@@ -172,6 +176,12 @@ describe("SchedulerDashboard maintenance alerts", () => {
     });
     expect(overdueLink).toHaveTextContent("Open oldest task");
     expect(overdueLink).not.toHaveTextContent("TEST EMAIL");
+    expect(overdueLink).toHaveClass(
+      "col-start-2",
+      "row-start-3",
+      "w-full",
+      "@lg/page:col-start-3",
+    );
     expect(overdueLink).toHaveAttribute("data-slot", "button");
     expect(alerts[0]).toHaveTextContent("Workshop Lathe");
     expect(alerts[0]).not.toHaveTextContent("8:00");

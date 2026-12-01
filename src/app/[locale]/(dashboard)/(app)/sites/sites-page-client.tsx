@@ -79,19 +79,24 @@ function SectionRow({
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       {editing ? (
         <form
-          className="flex min-w-0 flex-1 gap-2"
+          className="flex min-w-0 flex-1 flex-col gap-2 @md/page:flex-row"
           onSubmit={(e) => {
             e.preventDefault();
             save();
           }}
         >
           <Input
+            className="min-w-0 @md/page:flex-1"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             aria-label={t("rename")}
             autoFocus
           />
-          <Button type="submit" disabled={pending || !value.trim()}>
+          <Button
+            type="submit"
+            className="w-full @md/page:w-auto"
+            disabled={pending || !value.trim()}
+          >
             {t("save")}
           </Button>
         </form>
@@ -192,7 +197,7 @@ function AddSection({ siteId }: { siteId: string }) {
   const [pending, start] = useTransition();
   return (
     <form
-      className="flex gap-2 pt-3"
+      className="flex flex-col gap-2 pt-3 @md/page:flex-row"
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
@@ -207,12 +212,18 @@ function AddSection({ siteId }: { siteId: string }) {
       }}
     >
       <Input
+        className="min-w-0 @md/page:flex-1"
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder={t("newSection")}
         aria-label={t("newSection")}
       />
-      <Button type="submit" variant="secondary" disabled={pending || !name.trim()}>
+      <Button
+        type="submit"
+        variant="secondary"
+        className="w-full shrink-0 @md/page:w-auto"
+        disabled={pending || !name.trim()}
+      >
         <Plus data-icon="inline-start" />
         {t("addSection")}
       </Button>

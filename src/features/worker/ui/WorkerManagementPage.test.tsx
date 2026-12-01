@@ -1,5 +1,4 @@
 import {
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -69,7 +68,7 @@ describe("WorkerManagementPage", () => {
     expect(onWorkersChange).toHaveBeenCalledWith([]);
   });
 
-  it("renders a named semantic table and supports opening a row with the keyboard", async () => {
+  it("renders a named semantic table with a keyboard-accessible edit action", async () => {
     const user = userEvent.setup();
     getWorkersMock.mockResolvedValue([
       {
@@ -118,9 +117,47 @@ describe("WorkerManagementPage", () => {
     await user.keyboard("{Escape}");
 
     const row = screen.getByRole("row", { name: /Morgan Lee/ });
-    expect(row).toHaveAttribute("tabindex", "0");
-    fireEvent.keyDown(row, { key: "Enter" });
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(row).not.toHaveAttribute("tabindex");
+    within(row).getByRole("button", { name: /edit Morgan Lee/i }).focus();
+    await user.keyboard("{Enter}");
+    const drawer = await screen.findByRole("dialog");
+    expect(drawer).toHaveAttribute("data-slot", "sheet-content");
+    expect(drawer).toHaveClass("sm:max-w-md");
+    expect(within(drawer).getByRole("button", { name: "close" })).toBeVisible();
+  });
+
+  it("uses the shared sheet header and footer for add and edit", async () => {
+    getWorkersMock.mockResolvedValue([
+      {
+        id: "worker-1",
+        name: "Morgan Lee",
+        email: "morgan@example.test",
+        phone: null,
+        type: "INTERNAL",
+        vendorId: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ]);
+
+    const user = userEvent.setup();
+    render(<WorkerManagementPage onWorkersChange={vi.fn()} />);
+    await screen.findByRole("table", { name: "title" });
+
+    await user.click(screen.getByRole("button", { name: "createWorker" }));
+    let sheet = await screen.findByRole("dialog", { name: "createWorker" });
+    expect(within(sheet).getByText("drawerDescription")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "cancel" })).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "createWorker" })).toBeVisible();
+    await user.click(within(sheet).getByRole("button", { name: "close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(
+      within(screen.getByRole("list", { name: "title" })).getByRole("button", {
+        name: /Morgan Lee.*morgan@example\.test/,
+      }),
+    );
+    sheet = await screen.findByRole("dialog", { name: "editWorker" });
+    expect(within(sheet).getByRole("button", { name: "save" })).toBeVisible();
   });
 
   it("shares handle-only reordering between desktop and mobile without changing worker data", async () => {

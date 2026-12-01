@@ -227,6 +227,7 @@
   "Search": {
     "title": "Search maintenance",
     "placeholder": "Search maintenance…",
+    "triggerLabel": "Search",
     "description": "Find maintenance by task title, equipment, category, worker name or email. Search also filters the schedule.",
     "results": "Maintenance tasks",
     "keyboardHint": "Use arrow keys to navigate, Enter to open",
@@ -716,7 +717,8 @@
     },
     "noContext": "No site",
     "switchContext": "Switch site",
-    "toggleSidebar": "Toggle sidebar"
+    "toggleSidebar": "Toggle sidebar",
+    "skipToContent": "Skip to main content"
   },
   "EquipmentPage": {
     "title": "Equipment",
@@ -778,7 +780,9 @@
     "search": "Search materials…",
     "viewOptions": "Inventory view",
     "stockTitle": "Stock catalog",
+    "stockTitleCompact": "Stock",
     "plannedMaterialsTitle": "Planned materials",
+    "plannedMaterialsTitleCompact": "Planned",
     "lowStockTitle": "Purchase reminders",
     "allStockHealthy": "All stock levels are healthy",
     "allStockHealthyDescription": "{count, plural, one {No reorder is required for # stock item.} other {No reorder is required for # stock items.}}",

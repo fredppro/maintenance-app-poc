@@ -5,7 +5,11 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
 import { Filter } from "lucide-react";
-import { TableControlSelect, TablePagination } from "./table-controls";
+import {
+  TableControlGroup,
+  TableControlSelect,
+  TablePagination,
+} from "./table-controls";
 
 function renderPagination(props: ComponentProps<typeof TablePagination>) {
   return render(
@@ -40,9 +44,32 @@ describe("TableControlSelect", () => {
       "bg-muted/70",
       "text-foreground",
       "shadow-none",
-      "min-w-36",
+      "w-full",
+      "min-w-0",
+      "@md/page:w-fit",
+      "@md/page:min-w-36",
     );
     expect(trigger.querySelector('[data-icon="inline-start"]')).toBeInTheDocument();
+  });
+});
+
+describe("TableControlGroup", () => {
+  it("uses equal-width compact columns until the available container can fit controls inline", () => {
+    render(
+      <TableControlGroup>
+        <button type="button">Filter</button>
+        <button type="button">Sort</button>
+      </TableControlGroup>,
+    );
+
+    expect(screen.getByRole("button", { name: "Filter" }).parentElement).toHaveClass(
+      "grid",
+      "w-full",
+      "grid-cols-1",
+      "@xs/page:grid-cols-2",
+      "@lg/page:flex",
+      "@lg/page:w-auto",
+    );
   });
 });
 

@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/reorderable";
 import { TableRowActions } from "@/components/ui/table-row-actions";
 import {
+  TableControlGroup,
   TableControlSelect,
   TablePagination,
   useTablePagination,
@@ -74,7 +75,7 @@ export function EquipmentPageClient() {
   const timeZone = useSchedulerStore((s) => s.timeZone);
   const [query, setQuery] = useState("");
   const [equipmentOrder, setEquipmentOrder] = useState<string[]>([]);
-  const [categoryFilter, setCategoryFilter] = useState("__all__");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortBy, setSortBy] = useState("manual");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Equipment | null>(null);
@@ -105,10 +106,10 @@ export function EquipmentPageClient() {
           item.name.toLocaleLowerCase(locale).includes(q) ||
           item.category?.toLocaleLowerCase(locale).includes(q);
         const matchesCategory =
-          categoryFilter === "__all__" ||
-          (categoryFilter === "__none__"
+          categoryFilter === "all" ||
+          (categoryFilter === "uncategorized"
             ? !item.category
-            : item.category === categoryFilter);
+            : item.category === categoryFilter.slice("category:".length));
         return matchesQuery && matchesCategory;
       }),
     [categoryFilter, locale, q, rows],
@@ -147,10 +148,13 @@ export function EquipmentPageClient() {
   const pagination = useTablePagination(sortedRows);
   const visibleRows = pagination.pageRows;
   const categoryOptions = useMemo(() => [
-    { value: "__all__", label: t("allCategories") },
-    ...categories.map((category) => ({ value: category, label: category })),
+    { value: "all", label: t("allCategories") },
+    ...categories.map((category) => ({
+      value: `category:${category}`,
+      label: category,
+    })),
     ...(equipment.some((item) => !item.category)
-      ? [{ value: "__none__", label: t("noCategory") }]
+      ? [{ value: "uncategorized", label: t("noCategory") }]
       : []),
   ], [categories, equipment, t]);
   const reorderEnabled = sortBy === "manual";
@@ -206,7 +210,7 @@ export function EquipmentPageClient() {
       />
 
       <PageToolbar
-        className={equipment.length > 0 ? "justify-between @md/page:flex-wrap" : "justify-end"}
+        className={equipment.length > 0 ? "justify-between @lg/page:flex-wrap" : "justify-end"}
       >
         {equipment.length > 0 && (
           <PageSearch
@@ -219,15 +223,15 @@ export function EquipmentPageClient() {
             placeholder={t("search")}
           />
         )}
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @md/page:w-auto">
+        <div className="flex w-full min-w-0 flex-col gap-2 @lg/page:w-auto @lg/page:flex-row @lg/page:items-center">
           {equipment.length > 0 && (
-            <>
+            <TableControlGroup>
               {categoryOptions.length > 1 && (
                 <TableControlSelect
                   label={t("filterCategory")}
                   value={categoryFilter}
                   icon={Filter}
-                  active={categoryFilter !== "__all__"}
+                  active={categoryFilter !== "all"}
                   onValueChange={(value) => {
                     setCategoryFilter(value);
                     pagination.resetPage();
@@ -252,14 +256,15 @@ export function EquipmentPageClient() {
                   { value: "next", label: t("sortNext") },
                 ]}
               />
-              {(q || categoryFilter !== "__all__") && (
+              {(q || categoryFilter !== "all") && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
+                  className="w-full @lg/page:w-auto"
                   onClick={() => {
                     setQuery("");
-                    setCategoryFilter("__all__");
+                    setCategoryFilter("all");
                     pagination.resetPage();
                   }}
                 >
@@ -267,10 +272,10 @@ export function EquipmentPageClient() {
                   {tDataTable("clearFilters")}
                 </Button>
               )}
-            </>
+            </TableControlGroup>
           )}
           <Button
-            className="w-full shrink-0 @md/page:w-auto"
+            className="w-full shrink-0 @md/page:w-auto @md/page:self-end @lg/page:self-auto"
             onClick={() => openEquipmentEditor(null)}
           >
             <Plus data-icon="inline-start" />
@@ -367,19 +372,21 @@ export function EquipmentPageClient() {
                   <TableRow
                     key={row.equipment.id}
                     reorderId={reorderEnabled ? row.equipment.id : undefined}
-                    interactive
-                    onActivate={() => openEquipmentEditor(row.equipment)}
                   >
                     {reorderEnabled && (
                       <TableCell className="w-px">
                         <TableDragHandle title={tReordering("temporaryOrder")} />
                       </TableCell>
                     )}
-                    <TableCell
-                      interactive
-                      onClick={() => openEquipmentEditor(row.equipment)}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="row"
+                        className="w-full min-w-0 justify-start"
+                        aria-label={`${tCommon("edit")} ${row.equipment.name}`}
+                        onClick={() => openEquipmentEditor(row.equipment)}
+                      >
                         <EquipmentThumbnail imageFileId={row.equipment.imageFileId} size="md" />
                         <div className="grid min-w-0 gap-0.5">
                           <span className="truncate font-medium">
@@ -390,29 +397,19 @@ export function EquipmentPageClient() {
                               .join(" · ")}
                           </span>
                         </div>
-                      </div>
+                      </Button>
                     </TableCell>
-                    <TableCell
-                      numeric
-                      interactive
-                      onClick={() => openEquipmentEditor(row.equipment)}
-                    >
+                    <TableCell numeric>
                       <Badge
                         variant={row.upcomingCount > 0 ? "secondary" : "outline"}
                       >
                         {row.upcomingCount}
                       </Badge>
                     </TableCell>
-                    <TableCell
-                      interactive
-                      onClick={() => openEquipmentEditor(row.equipment)}
-                    >
+                    <TableCell>
                       {fmt(row.next)}
                     </TableCell>
-                    <TableCell
-                      interactive
-                      onClick={() => openEquipmentEditor(row.equipment)}
-                    >
+                    <TableCell>
                       {fmt(row.last)}
                     </TableCell>
                     <TableCell>
@@ -429,7 +426,7 @@ export function EquipmentPageClient() {
           <TablePagination
             totalCount={equipment.length}
             filteredCount={filteredRows.length}
-            isFiltered={Boolean(q || categoryFilter !== "__all__")}
+            isFiltered={Boolean(q || categoryFilter !== "all")}
             pageIndex={pagination.pageIndex}
             pageSize={pagination.pageSize}
             pageCount={pagination.pageCount}

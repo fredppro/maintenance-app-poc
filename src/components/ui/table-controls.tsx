@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,26 @@ export type TableControlOption = {
   label: string;
 };
 
+export function TableControlGroup({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="table-control-group"
+      className={cn(
+        "grid w-full min-w-0 grid-cols-1 gap-2 @xs/page:grid-cols-2 @lg/page:flex @lg/page:w-auto @lg/page:flex-wrap @lg/page:items-center",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function TableControlSelect({
   label,
   value,
@@ -46,7 +66,7 @@ export function TableControlSelect({
         data-active={active ? "true" : undefined}
         size="sm"
         className={cn(
-          "w-fit min-w-36 shadow-none transition-colors hover:bg-muted/70 hover:text-foreground",
+          "w-full min-w-0 shadow-none transition-colors hover:bg-muted/70 hover:text-foreground @md/page:w-fit @md/page:min-w-36",
           active
             ? "border-border bg-muted/70 text-foreground"
             : "border-border/70 bg-muted/30 text-muted-foreground",

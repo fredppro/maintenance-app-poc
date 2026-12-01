@@ -55,7 +55,12 @@ describe("responsive page layout", () => {
     const { container } = render(
       <PageHeader title="Schedule" layout="compact" actions={<button>Schedule maintenance</button>} />,
     );
-    expect(container.firstElementChild).toHaveClass("flex-row", "flex-wrap");
+    expect(container.firstElementChild).toHaveClass(
+      "flex-col",
+      "@md/page:flex-row",
+      "@md/page:flex-wrap",
+      "@md/page:items-center",
+    );
     expect(screen.getByRole("button").parentElement).toHaveClass("flex-wrap");
     expect(screen.getByRole("heading", { level: 1, name: "Schedule" })).toBeVisible();
   });

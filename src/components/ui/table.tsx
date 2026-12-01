@@ -66,41 +66,17 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
 function TableRow({
   className,
   reorderId,
-  interactive = false,
-  onActivate,
-  onKeyDown,
-  tabIndex,
   ...props
 }: React.ComponentProps<'tr'> & {
   reorderId?: string
-  interactive?: boolean
-  onActivate?: () => void
 }) {
-  const handleKeyDown: React.KeyboardEventHandler<HTMLTableRowElement> = (event) => {
-    onKeyDown?.(event)
-    if (
-      !interactive ||
-      !onActivate ||
-      event.defaultPrevented ||
-      event.target !== event.currentTarget ||
-      (event.key !== 'Enter' && event.key !== ' ')
-    ) {
-      return
-    }
-    event.preventDefault()
-    onActivate()
-  }
   const row = (
     <tr
       data-slot="table-row"
-      data-interactive={interactive || undefined}
-      tabIndex={interactive ? (tabIndex ?? 0) : tabIndex}
       className={cn(
         'h-table-row border-b border-border-subtle transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-        interactive && 'cursor-pointer hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
         className,
       )}
-      onKeyDown={handleKeyDown}
       {...props}
     />
   )
@@ -130,35 +106,18 @@ function TableHead({
 function TableCell({
   className,
   numeric = false,
-  interactive = false,
-  onClick,
   ...props
 }: React.ComponentProps<'td'> & {
   numeric?: boolean
-  interactive?: boolean
 }) {
-  const handleClick: React.MouseEventHandler<HTMLTableCellElement> = (event) => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest(
-        'a, button, input, select, textarea, [role="button"], [role="menuitem"]',
-      )
-    ) {
-      return
-    }
-    onClick?.(event)
-  }
   return (
     <td
       data-slot="table-cell"
-      data-interactive={interactive || undefined}
       className={cn(
         'px-table-cell py-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0',
         numeric && 'text-right tabular-nums',
-        interactive && 'cursor-pointer',
         className,
       )}
-      onClick={interactive ? handleClick : onClick}
       {...props}
     />
   )

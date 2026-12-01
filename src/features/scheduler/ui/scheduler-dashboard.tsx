@@ -102,12 +102,13 @@ export function SchedulerDashboard({
           <Button
             type="button"
             size="sm"
+            className="w-full @md/page:w-auto"
             onClick={() => setNewEntryOpen(true)}
             aria-label={tForm("schedule")}
           >
             <Plus data-icon="inline-start" />
-            <span className="hidden lg:inline">{tForm("schedule")}</span>
-            <span className="lg:hidden">{tForm("submit")}</span>
+            <span className="hidden @lg/page:inline">{tForm("schedule")}</span>
+            <span className="@lg/page:hidden">{tForm("submit")}</span>
           </Button>
         }
       />
@@ -120,7 +121,7 @@ export function SchedulerDashboard({
         {overdueTask && (
           <Alert
             variant="destructive"
-            className="min-w-0 has-[>svg]:grid-cols-[1rem_minmax(0,1fr)_auto]"
+            className="min-w-0 has-[>svg]:grid-cols-[1rem_minmax(0,1fr)] @lg/page:has-[>svg]:grid-cols-[1rem_minmax(0,1fr)_auto]"
           >
             <CircleAlert aria-hidden="true" />
             <AlertTitle
@@ -146,7 +147,12 @@ export function SchedulerDashboard({
                 )].filter(Boolean).join(" · ")}
               </span>
             </AlertDescription>
-            <Button asChild size="sm" variant="outline" className="col-start-3 row-span-2 row-start-1 self-center">
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="col-start-2 row-start-3 w-full @lg/page:col-start-3 @lg/page:row-span-2 @lg/page:row-start-1 @lg/page:w-auto @lg/page:self-center"
+            >
               <Link
                 href={`/?taskId=${encodeURIComponent(overdueTask.id)}`}
               >
