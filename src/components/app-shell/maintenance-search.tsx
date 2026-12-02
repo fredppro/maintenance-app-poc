@@ -64,7 +64,7 @@ export function MaintenanceSearch() {
       <DialogTrigger asChild>
         <Button
           variant="outline"
-          aria-label={`${t("placeholder")}${query ? ` ${query}` : ""} ${apple ? "⌘K" : "Ctrl+K"}`}
+          aria-label={`${t("triggerLabel")}${query ? ` ${query}` : ""} ${apple ? "⌘K" : "Ctrl+K"}`}
           aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
           className="w-control min-w-28 shrink-0 justify-start gap-2 px-control-padding pointer-coarse:min-w-control-lg @md/shell:w-36 @xl/shell:w-44 @2xl/shell:w-56 @5xl/shell:w-72"
         >

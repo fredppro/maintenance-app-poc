@@ -23,13 +23,15 @@ dedicated `_test` database. CI runs this verification before the browser suite.
 `_test`; it is read from `.env` and must identify a different host/port/database
 from `DATABASE_URL`. Playwright always starts its own server and does not reuse
 an existing development server.
+The default server port is `3000`; set `E2E_PORT` to another available port if
+that port is occupied, for example `E2E_PORT=3001 pnpm test:e2e`.
 
 The global setup creates an equipment and worker fixture. Teardown removes tasks
 with the `E2E - Playwright` title prefix and removes those exact fixtures.
 
 The test logs in as `playwright@example.test`; global setup creates the test
 account, organization, and site in the E2E database. Playwright pins
-`BETTER_AUTH_URL` to `http://127.0.0.1:3000` so auth origins match the browser
+`BETTER_AUTH_URL` to the selected `E2E_PORT` so auth origins match the browser
 server. The E2E database must be migrated before running the suite; tests never
 use the developer or production database.
 

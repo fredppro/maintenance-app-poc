@@ -4,7 +4,12 @@ import { validateE2EDatabaseUrl } from "./tests/e2e/test-database";
 
 process.env.BETTER_AUTH_SECRET ??=
   "playwright-e2e-secret-that-is-at-least-thirty-two-chars";
-process.env.BETTER_AUTH_URL = "http://127.0.0.1:3000";
+const port = Number(process.env.E2E_PORT ?? 3000);
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error("E2E_PORT must be an integer between 1 and 65535.");
+}
+const baseURL = `http://127.0.0.1:${port}`;
+process.env.BETTER_AUTH_URL = baseURL;
 
 const databaseUrl = process.env.E2E_DATABASE_URL;
 
@@ -33,13 +38,13 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL,
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: `"${process.execPath}" ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1`,
-    url: "http://127.0.0.1:3000/en",
+    command: `"${process.execPath}" ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${port}`,
+    url: `${baseURL}/en`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
@@ -47,8 +52,9 @@ export default defineConfig({
       BETTER_AUTH_SECRET:
         process.env.BETTER_AUTH_SECRET ??
         "playwright-e2e-secret-that-is-at-least-thirty-two-chars",
-      BETTER_AUTH_URL: "http://127.0.0.1:3000",
+      BETTER_AUTH_URL: baseURL,
       NODE_ENV: "development",
+      PORT: String(port),
     },
   },
 });

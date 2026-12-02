@@ -67,7 +67,7 @@ describe("AppShell global search", () => {
     await user.tab();
     expect(skipLink).toHaveFocus();
     expect(header).toHaveClass("@container/shell", "px-page", "sm:px-page-desktop");
-    const search = within(header).getByRole("button", { name: /Search maintenance/ });
+    const search = within(header).getByRole("button", { name: /^Search\b/ });
     const language = within(header).getByRole("button", { name: "Change language" });
     expect(search.nextElementSibling).toBe(language);
     expect(search).toHaveAttribute("data-size", "default");
@@ -149,7 +149,7 @@ describe("AppShell global search", () => {
     );
 
     const search = screen.getByRole("button", {
-      name: /Search maintenance/,
+      name: /^Search\b/,
     });
     await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(search).toBeInTheDocument();
