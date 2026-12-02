@@ -42,6 +42,7 @@ export function MaintenanceSearch() {
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const apple = useSyncExternalStore(subscribePlatform, isApplePlatform, () => false);
+  const shortcutLabel = apple ? "⌘K" : "Ctrl+K";
   const results = useMemo(
     () => searchSchedule(entries, equipment, query).entries,
     [entries, equipment, query],
@@ -61,22 +62,27 @@ export function MaintenanceSearch() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          aria-label={`${t("triggerLabel")}${query ? ` ${query}` : ""} ${apple ? "⌘K" : "Ctrl+K"}`}
-          aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
-          className="w-control min-w-28 shrink-0 justify-start gap-2 px-control-padding pointer-coarse:min-w-control-lg @md/shell:w-36 @xl/shell:w-44 @2xl/shell:w-56 @5xl/shell:w-72"
+      <div className="relative w-control min-w-28 shrink-0 pointer-coarse:min-w-control-lg @md/shell:w-36 @xl/shell:w-44 @2xl/shell:w-56 @5xl/shell:w-72">
+        <DialogTrigger asChild>
+          <Button
+            variant="outline"
+            aria-label={`${t("triggerLabel")}${query ? ` ${query}` : ""} ${shortcutLabel}`}
+            aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
+            className="w-full min-w-0 justify-start gap-2 px-control-padding @xl/shell:pr-12"
+          >
+            <Search data-icon="inline-start" className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate text-left font-normal text-muted-foreground">
+              {query || t("triggerLabel")}
+            </span>
+          </Button>
+        </DialogTrigger>
+        <Kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 @xl/shell:inline-flex"
         >
-          <Search data-icon="inline-start" className="shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-left font-normal text-muted-foreground">
-            {query || t("triggerLabel")}
-          </span>
-          <Kbd aria-hidden="true" className="hidden shrink-0 @xl/shell:inline-flex">
-            {apple ? "⌘K" : "Ctrl+K"}
-          </Kbd>
-        </Button>
-      </DialogTrigger>
+          {shortcutLabel}
+        </Kbd>
+      </div>
       <DialogContent showCloseButton={false} className="gap-0 overflow-hidden p-0">
         <DialogHeader className="sr-only">
           <DialogTitle>{t("title")}</DialogTitle>

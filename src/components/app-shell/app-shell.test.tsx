@@ -68,11 +68,13 @@ describe("AppShell global search", () => {
     expect(skipLink).toHaveFocus();
     expect(header).toHaveClass("@container/shell", "px-page", "sm:px-page-desktop");
     const search = within(header).getByRole("button", { name: /^Search\b/ });
+    const searchContainer = search.parentElement!;
     const language = within(header).getByRole("button", { name: "Change language" });
-    expect(search.nextElementSibling).toBe(language);
+    expect(searchContainer.nextElementSibling).toBe(language);
     expect(search).toHaveAttribute("data-size", "default");
-    expect(search).toHaveClass("min-w-28", "shrink-0", "pointer-coarse:min-w-control-lg");
-    expect(search).toHaveClass("@md/shell:w-36", "@xl/shell:w-44", "@2xl/shell:w-56", "@5xl/shell:w-72");
+    expect(search).toHaveClass("w-full", "min-w-0");
+    expect(searchContainer).toHaveClass("min-w-28", "shrink-0", "pointer-coarse:min-w-control-lg");
+    expect(searchContainer).toHaveClass("@md/shell:w-36", "@xl/shell:w-44", "@2xl/shell:w-56", "@5xl/shell:w-72");
     expect(search).toHaveTextContent(messages.Search.triggerLabel);
     const siteLabel = within(header).getByText("Primary workshop and assembly floor");
     expect(siteLabel).toHaveClass("truncate");

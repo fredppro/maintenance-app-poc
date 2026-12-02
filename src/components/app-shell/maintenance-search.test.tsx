@@ -56,8 +56,8 @@ describe("MaintenanceSearch", () => {
     expect(trigger).toHaveAttribute("aria-keyshortcuts", "Meta+K");
     expect(trigger).toHaveAccessibleName("Search ⌘K");
     expect(trigger).toHaveTextContent(messages.Search.triggerLabel);
-    expect(trigger).toHaveClass("min-w-28", "shrink-0");
-    expect(trigger).toHaveTextContent("⌘K");
+    expect(trigger.parentElement).toHaveClass("min-w-28", "shrink-0");
+    expect(trigger.parentElement).toHaveTextContent("⌘K");
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "Search maintenance" })).toHaveAccessibleDescription(messages.Search.description);
     expect(screen.getByRole("combobox", { name: messages.Grid.searchTasks })).toHaveFocus();
@@ -74,7 +74,7 @@ describe("MaintenanceSearch", () => {
     renderSearch();
     const trigger = screen.getByRole("button", { name: /^Search\b/ });
     expect(trigger).toHaveAttribute("aria-keyshortcuts", shortcut);
-    expect(trigger).toHaveTextContent(hint);
+    expect(trigger.parentElement).toHaveTextContent(hint);
     fireEvent.keyDown(document, { key: "k", metaKey, ctrlKey });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "K", metaKey, ctrlKey });
