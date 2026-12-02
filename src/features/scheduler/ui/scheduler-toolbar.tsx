@@ -84,7 +84,7 @@ export function SchedulerToolbar() {
 
   return (
     <TooltipProvider>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 p-3 @md/page:px-4">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <ButtonGroup aria-label={t("navigation")}>
             <Tooltip>
@@ -138,14 +138,14 @@ export function SchedulerToolbar() {
           </div>
         </div>
 
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 xl:w-auto">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 @lg/page:w-auto">
           <ToggleGroup
             type="single"
             variant="outline"
             size="sm"
             value={viewMode}
             aria-label={t("viewSelector")}
-            className="flex flex-1 sm:flex-none"
+            className="flex flex-1 @md/page:flex-none"
             onValueChange={(value) => {
               const selectedMode = viewModeOrder.find((mode) => mode === value);
               if (selectedMode) setViewMode(selectedMode);
@@ -155,7 +155,7 @@ export function SchedulerToolbar() {
               <ToggleGroupItem
                 key={mode}
                 value={mode}
-                className="flex-1 px-2 text-sm sm:flex-none sm:px-3"
+                className="flex-1 px-2 text-sm @md/page:flex-none @md/page:px-3"
               >
                 {t(mode)}
               </ToggleGroupItem>

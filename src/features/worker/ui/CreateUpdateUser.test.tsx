@@ -45,6 +45,25 @@ describe("CreateUpdateWorker", () => {
     updateWorkerMock.mockReset();
   });
 
+  it("uses autofill metadata and a telephone keypad for worker details", () => {
+    renderWorkerForm();
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "autocomplete",
+      "name",
+    );
+    expect(screen.getByLabelText("Email")).toHaveAttribute(
+      "autocomplete",
+      "email",
+    );
+    expect(screen.getByLabelText("Phone")).toHaveAttribute("type", "tel");
+    expect(screen.getByLabelText("Phone")).toHaveAttribute("inputmode", "tel");
+    expect(screen.getByLabelText("Phone")).toHaveAttribute(
+      "autocomplete",
+      "tel",
+    );
+  });
+
   it("prevents an invalid email from being submitted", async () => {
     const user = userEvent.setup();
     renderWorkerForm();

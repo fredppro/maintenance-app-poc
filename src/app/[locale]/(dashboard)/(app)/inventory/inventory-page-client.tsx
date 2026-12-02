@@ -3,6 +3,10 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -21,11 +25,6 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -46,7 +45,13 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ResponsiveTableSkeleton } from "@/components/ui/responsive-table-skeleton";
+import {
+  TableControlGroup,
+  TableControlSelect,
+  TablePagination,
+  useTablePagination,
+} from "@/components/ui/table-controls";
 import {
   Table,
   TableBody,
@@ -67,7 +72,13 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { PageBody, PageHeader } from "@/components/app-shell/page-header";
+import {
+  PageBody,
+  PageHeader,
+  PageSearch,
+  PageToolbar,
+} from "@/components/app-shell/page-header";
+import { TableRowActions } from "@/components/ui/table-row-actions";
 import { mergeVisibleReorder } from "@/components/ui/reorderable";
 import { AnimatePresence, motion } from "motion/react";
 import { motionTransitions } from "@/lib/motion";
@@ -81,9 +92,17 @@ import {
 import { useSchedulerStore } from "@/features/scheduler/store/scheduler-provider";
 import { summarizeMaterials } from "@/features/scheduler/utils/insights";
 import { getCurrencyCode } from "@/features/scheduler/utils/currency";
-import { cn } from "@/lib/utils";
 import { MaterialUnit } from "../../../../../../prisma/generated/prisma/enums";
-import { Package, Plus, Search } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowUpDown,
+  Check,
+  Filter,
+  Minus,
+  Package,
+  Plus,
+  X,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -101,11 +120,15 @@ export function InventoryPageClient() {
   const tForm = useTranslations("Form");
   const tCommon = useTranslations("Common");
   const tReordering = useTranslations("Reordering");
+  const tDataTable = useTranslations("DataTable");
   const locale = useLocale();
   const entries = useSchedulerStore((s) => s.entries);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<InventoryItems>([]);
   const [stockOrder, setStockOrder] = useState<string[]>([]);
+  const [stockFilter, setStockFilter] = useState("all");
+  const [stockSort, setStockSort] = useState("manual");
+  const [plannedSort, setPlannedSort] = useState("nameAsc");
   const [suppliers, setSuppliers] = useState<Suppliers>([]);
   const [stockLoading, setStockLoading] = useState(true);
   const [stockLoadFailed, setStockLoadFailed] = useState(false);
@@ -133,6 +156,9 @@ export function InventoryPageClient() {
       ),
     [items],
   );
+  const outOfStockCount = lowStock.filter(
+    (item) => Number(item.onHand) <= 0,
+  ).length;
   const money = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: getCurrencyCode(locale),
@@ -150,25 +176,87 @@ export function InventoryPageClient() {
     );
   }, [items, stockOrder]);
   const q = query.trim().toLowerCase();
-  const visibleItems = useMemo(
+  const filteredStockItems = useMemo(
     () =>
       orderedItems.filter(
-        (item) =>
-          !q ||
-          item.name.toLowerCase().includes(q) ||
-          item.reference?.toLowerCase().includes(q) ||
-          item.vendor?.name.toLowerCase().includes(q),
+        (item) => {
+          const needsReorder =
+            Number(item.onHand) <= Number(item.reorderPoint);
+          const matchesQuery =
+            !q ||
+            item.name.toLowerCase().includes(q) ||
+            item.reference?.toLowerCase().includes(q) ||
+            item.vendor?.name.toLowerCase().includes(q);
+          const matchesFilter =
+            stockFilter === "all" ||
+            (stockFilter === "needsReorder" && needsReorder) ||
+            (stockFilter === "healthy" && !needsReorder);
+          return matchesQuery && matchesFilter;
+        },
       ),
-    [orderedItems, q],
+    [orderedItems, q, stockFilter],
   );
-  const visible = rows.filter(
-    (row) =>
-      !q ||
-      row.name.toLowerCase().includes(q) ||
-      row.reference?.toLowerCase().includes(q),
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { numeric: true, sensitivity: "base" }),
+    [locale],
   );
+  const sortedStockItems = useMemo(() => {
+    if (stockSort === "manual") return filteredStockItems;
+    return [...filteredStockItems].sort((a, b) => {
+      if (stockSort === "nameDesc") {
+        return collator.compare(b.name, a.name);
+      }
+      if (stockSort === "onHandAsc" || stockSort === "onHandDesc") {
+        const difference = Number(a.onHand) - Number(b.onHand);
+        return (stockSort === "onHandDesc" ? -difference : difference)
+          || collator.compare(a.name, b.name);
+      }
+      if (stockSort === "reorderPointAsc") {
+        return Number(a.reorderPoint) - Number(b.reorderPoint)
+          || collator.compare(a.name, b.name);
+      }
+      return collator.compare(a.name, b.name);
+    });
+  }, [collator, filteredStockItems, stockSort]);
+  const plannedFilteredRows = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          !q ||
+          row.name.toLowerCase().includes(q) ||
+          row.reference?.toLowerCase().includes(q),
+      ),
+    [q, rows],
+  );
+  const plannedSortedRows = useMemo(() => {
+    if (plannedSort === "quantityDesc") {
+      return [...plannedFilteredRows].sort(
+        (a, b) => b.quantity - a.quantity || collator.compare(a.name, b.name),
+      );
+    }
+    if (plannedSort === "tasksDesc") {
+      return [...plannedFilteredRows].sort(
+        (a, b) => b.taskCount - a.taskCount || collator.compare(a.name, b.name),
+      );
+    }
+    if (plannedSort === "costDesc") {
+      return [...plannedFilteredRows].sort(
+        (a, b) => b.cost - a.cost || collator.compare(a.name, b.name),
+      );
+    }
+    return [...plannedFilteredRows].sort((a, b) =>
+      collator.compare(a.name, b.name),
+    );
+  }, [collator, plannedFilteredRows, plannedSort]);
+  const stockPagination = useTablePagination(sortedStockItems);
+  const plannedPagination = useTablePagination(plannedSortedRows);
+  const visibleItems = stockPagination.pageRows;
+  const visible = plannedPagination.pageRows;
+  const stockReorderEnabled = stockSort === "manual";
+  const stockFiltered = Boolean(q || stockFilter !== "all");
+  const plannedFiltered = Boolean(q);
   const stockReordering = useMemo<ReorderingOptions>(() => ({
-    enabled: true,
+    enabled: stockReorderEnabled,
     items: visibleItems.map((item) => item.id),
     getItemLabel: (id) => orderedItems.find((item) => item.id === id)?.name ?? id,
     onReorder: (visibleOrder) =>
@@ -179,7 +267,7 @@ export function InventoryPageClient() {
           visibleOrder,
         ),
       ),
-  }), [items, orderedItems, visibleItems]);
+  }), [items, orderedItems, stockReorderEnabled, visibleItems]);
 
   useEffect(() => {
     let active = true;
@@ -271,6 +359,25 @@ export function InventoryPageClient() {
     (entry) => entry.status !== "cancelled" && entry.status !== "deleted",
   );
 
+  const renderStockActions = (item: InventoryItems[number]) => (
+    <TableRowActions label={`${t("columnsActions")}: ${item.name}`}>
+      <DropdownMenuGroup>
+        <DropdownMenuItem
+          onSelect={() => setStockAction({ item, kind: "receipt" })}
+        >
+          <Plus aria-hidden="true" />
+          {t("receipt")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => setStockAction({ item, kind: "consumption" })}
+        >
+          <Minus aria-hidden="true" />
+          {t("consume")}
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+    </TableRowActions>
+  );
+
   return (
     <PageBody>
       <PageHeader
@@ -287,40 +394,118 @@ export function InventoryPageClient() {
         }}
         className="flex flex-col gap-section"
       >
-        <TabsList aria-label={t("viewOptions")} className="w-full sm:w-fit">
-          <TabsTrigger value="stock">{t("stockTitle")}</TabsTrigger>
-          <TabsTrigger value="planned">{t("plannedMaterialsTitle")}</TabsTrigger>
+        <TabsList aria-label={t("viewOptions")} className="w-full @md/page:w-fit">
+          <TabsTrigger value="stock" aria-label={t("stockTitle")}>
+            <span className="hidden @sm/page:inline">{t("stockTitle")}</span>
+            <span className="@sm/page:hidden">{t("stockTitleCompact")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="planned" aria-label={t("plannedMaterialsTitle")}>
+            <span className="hidden @sm/page:inline">
+              {t("plannedMaterialsTitle")}
+            </span>
+            <span className="@sm/page:hidden">
+              {t("plannedMaterialsTitleCompact")}
+            </span>
+          </TabsTrigger>
         </TabsList>
 
-        <div
-          data-slot="inventory-toolbar"
-          className="flex min-h-control min-w-0 items-center gap-3"
-        >
-          <InputGroup className="min-w-0 max-w-sm flex-1">
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-            <InputGroupInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("search")}
-              aria-label={t("search")}
-            />
-          </InputGroup>
-          <Button
-            onClick={() => setCreateOpen(true)}
-            disabled={inventoryView !== "stock"}
-            aria-hidden={inventoryView !== "stock" || undefined}
-            tabIndex={inventoryView === "stock" ? 0 : -1}
-            className={cn(
-              "shrink-0",
-              inventoryView !== "stock" && "invisible",
+        <PageToolbar className="justify-between @lg/page:flex-wrap">
+          <PageSearch
+            value={query}
+            onValueChange={(value) => {
+              setQuery(value);
+              stockPagination.resetPage();
+              plannedPagination.resetPage();
+            }}
+            label={t("search")}
+            placeholder={t("search")}
+          />
+          <div className="flex w-full min-w-0 flex-col gap-2 @lg/page:w-auto @lg/page:flex-row @lg/page:items-center">
+            <TableControlGroup>
+              {inventoryView === "stock" && items.length > 0 && (
+                <>
+                <TableControlSelect
+                  label={t("filterStock")}
+                  value={stockFilter}
+                  icon={Filter}
+                  active={stockFilter !== "all"}
+                  onValueChange={(value) => {
+                    setStockFilter(value);
+                    stockPagination.resetPage();
+                  }}
+                  options={[
+                    { value: "all", label: t("allStock") },
+                    { value: "needsReorder", label: t("needsReorder") },
+                    { value: "healthy", label: t("healthyStock") },
+                  ]}
+                />
+                <TableControlSelect
+                  label={tDataTable("sortBy")}
+                  value={stockSort}
+                  icon={ArrowUpDown}
+                  active={stockSort !== "manual"}
+                  onValueChange={(value) => {
+                    setStockSort(value);
+                    stockPagination.resetPage();
+                  }}
+                  options={[
+                    { value: "manual", label: t("sortManual") },
+                    { value: "nameAsc", label: t("sortNameAsc") },
+                    { value: "nameDesc", label: t("sortNameDesc") },
+                    { value: "onHandAsc", label: t("sortOnHandAsc") },
+                    { value: "onHandDesc", label: t("sortOnHandDesc") },
+                    { value: "reorderPointAsc", label: t("sortReorderPointAsc") },
+                  ]}
+                />
+                </>
+              )}
+              {inventoryView === "planned" && rows.length > 0 && (
+                <TableControlSelect
+                  label={tDataTable("sortBy")}
+                  value={plannedSort}
+                  icon={ArrowUpDown}
+                  active={plannedSort !== "nameAsc"}
+                  onValueChange={(value) => {
+                    setPlannedSort(value);
+                    plannedPagination.resetPage();
+                  }}
+                  options={[
+                    { value: "nameAsc", label: t("sortPlannedName") },
+                    { value: "quantityDesc", label: t("sortPlannedQuantity") },
+                    { value: "tasksDesc", label: t("sortPlannedTasks") },
+                    { value: "costDesc", label: t("sortPlannedCost") },
+                  ]}
+                />
+              )}
+              {(inventoryView === "stock" ? stockFiltered : plannedFiltered) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="w-full @lg/page:w-auto"
+                  onClick={() => {
+                    setQuery("");
+                    setStockFilter("all");
+                    stockPagination.resetPage();
+                    plannedPagination.resetPage();
+                  }}
+                >
+                  <X data-icon="inline-start" aria-hidden="true" />
+                  {tDataTable("clearFilters")}
+                </Button>
+              )}
+            </TableControlGroup>
+            {inventoryView === "stock" && (
+              <Button
+                onClick={() => setCreateOpen(true)}
+                className="w-full shrink-0 @md/page:w-auto @md/page:self-end @lg/page:self-auto"
+              >
+                <Plus data-icon="inline-start" />
+                {t("addInventoryItem")}
+              </Button>
             )}
-          >
-            <Plus data-icon="inline-start" />
-            {t("addInventoryItem")}
-          </Button>
-        </div>
+          </div>
+        </PageToolbar>
 
         <AnimatePresence mode="wait" initial={false}>
           {inventoryView === "stock" ? (
@@ -345,18 +530,7 @@ export function InventoryPageClient() {
           {t("stockTitle")}
         </h2>
         {stockLoading ? (
-          <div
-            role="status"
-            aria-label={t("loadingStock")}
-            className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
-          >
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="flex items-center justify-between gap-4">
-                <Skeleton className="h-4 w-40 max-w-full" />
-                <Skeleton className="h-4 w-16" />
-              </div>
-            ))}
-          </div>
+          <ResponsiveTableSkeleton label={t("loadingStock")} columns={5} />
         ) : stockLoadFailed ? (
           <Alert variant="destructive">
             <AlertTitle>{t("stockLoadFailureTitle")}</AlertTitle>
@@ -379,26 +553,74 @@ export function InventoryPageClient() {
           <>
             {items.length > 0 && (
               <section
+                role="region"
                 aria-labelledby="purchase-reminders-heading"
-                className="flex flex-col gap-2"
+                className="grid gap-3"
               >
-              <h3 id="purchase-reminders-heading" className="font-medium">
-                {t("lowStockTitle")}
-              </h3>
-              {lowStock.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {lowStock.map((item) => (
-                    <Badge key={item.id} variant="warning">
-                      <span className="truncate">{item.name}: {t("belowReorderPoint")}</span>
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t("noLowStock")}</p>
-              )}
+                <h3
+                  id="purchase-reminders-heading"
+                  className="text-sm font-semibold tracking-tight"
+                >
+                  {t("lowStockTitle")}
+                </h3>
+                <Alert
+                  role={outOfStockCount > 0 ? "alert" : "status"}
+                  variant={
+                    lowStock.length === 0
+                      ? "success"
+                      : outOfStockCount > 0
+                        ? "danger"
+                        : "warning"
+                  }
+                >
+                  {lowStock.length === 0 ? (
+                    <Check aria-hidden="true" />
+                  ) : (
+                    <AlertCircle aria-hidden="true" />
+                  )}
+                  <AlertTitle
+                    role="heading"
+                    aria-level={4}
+                    className="line-clamp-none break-words"
+                  >
+                    {lowStock.length === 0
+                      ? t("allStockHealthy")
+                      : t("reorderCount", { count: lowStock.length })}
+                  </AlertTitle>
+                  <AlertDescription className="min-w-0 gap-3 [&_p]:m-0">
+                    <p>
+                      {lowStock.length === 0
+                        ? t("allStockHealthyDescription", {
+                            count: items.length,
+                          })
+                        : outOfStockCount > 0
+                          ? t("urgentReorderDescription")
+                          : t("reorderNeededDescription")}
+                    </p>
+                    {lowStock.length > 0 && (
+                      <Button
+                        type="button"
+                        variant={
+                          outOfStockCount > 0
+                            ? "destructive-outline"
+                            : "outline"
+                        }
+                        size="sm"
+                        onClick={() => {
+                          setInventoryView("stock");
+                          setStockFilter("needsReorder");
+                          setQuery("");
+                          stockPagination.resetPage();
+                        }}
+                      >
+                        {t("viewAllReorders")}
+                      </Button>
+                    )}
+                  </AlertDescription>
+                </Alert>
               </section>
             )}
-            {items.length === 0 && !q ? (
+            {items.length === 0 && !q && stockFilter === "all" ? (
               <Empty variant="inline">
                 <EmptyMedia variant="icon">
                   <Package />
@@ -407,125 +629,147 @@ export function InventoryPageClient() {
                   {t("noStockItems")}
                 </EmptyTitle>
               </Empty>
-            ) : visibleItems.length === 0 ? (
-              <Empty variant="inline">
-                <EmptyTitle>{t("noResults")}</EmptyTitle>
-              </Empty>
+            ) : filteredStockItems.length === 0 ? (
+              <>
+                <Empty variant="inline">
+                  <EmptyTitle>{t("noResults")}</EmptyTitle>
+                </Empty>
+                <TablePagination
+                  totalCount={items.length}
+                  filteredCount={0}
+                  isFiltered={stockFiltered}
+                  pageIndex={stockPagination.pageIndex}
+                  pageSize={stockPagination.pageSize}
+                  pageCount={stockPagination.pageCount}
+                  onPageIndexChange={stockPagination.onPageIndexChange}
+                  onPageSizeChange={stockPagination.onPageSizeChange}
+                />
+              </>
             ) : (
-              <TableSurface>
-                <Reorderable {...stockReordering}>
-                  <ul aria-label={t("stockTitle")} className="divide-y divide-border-subtle lg:hidden">
-                    {visibleItems.map((item) => (
-                      <ReorderableItem id={item.id} key={item.id}>
-                        <li className="flex min-w-0 items-center gap-1 px-2 py-3">
-                          <ReorderableHandle title={tReordering("temporaryOrder")} />
-                          <div className="grid min-w-0 flex-1 gap-3">
-                            <div className="flex min-w-0 items-start justify-between gap-3">
-                              <div className="grid min-w-0 gap-0.5">
-                                <span className="truncate font-medium">{item.name}</span>
-                                {item.reference && (
-                                  <span className="truncate text-xs text-muted-foreground">{item.reference}</span>
-                                )}
-                              </div>
-                              {Number(item.onHand) <= Number(item.reorderPoint) && (
-                                <Badge variant="warning">{t("belowReorderPoint")}</Badge>
+              <>
+                <TableSurface>
+                  <Reorderable {...stockReordering}>
+                    <ul aria-label={t("stockTitle")} className="flex flex-col divide-y divide-border-subtle @5xl/page:hidden">
+                      {visibleItems.map((item) => {
+                        const needsReorder =
+                          Number(item.onHand) <= Number(item.reorderPoint);
+                        const outOfStock = Number(item.onHand) <= 0;
+                        return (
+                          <ReorderableItem id={item.id} key={item.id}>
+                            <li className="flex min-w-0 items-center gap-2 px-3 py-3">
+                              {stockReorderEnabled && (
+                                <ReorderableHandle title={tReordering("temporaryOrder")} />
                               )}
-                            </div>
-                            <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-                              <div className="grid gap-0.5">
-                                <dt className="text-xs text-muted-foreground">{t("columnsStock")}</dt>
-                                <dd className="tabular-nums">
-                                  {Number(item.onHand).toLocaleString(locale)} {tForm(`materialUnits.${item.unit}`)}
-                                </dd>
+                              <div className="grid min-w-0 flex-1 gap-3">
+                                <div className="flex min-w-0 items-start justify-between gap-3">
+                                  <div className="grid min-w-0 gap-0.5">
+                                    <span className="truncate font-medium">{item.name}</span>
+                                    {item.reference && (
+                                      <span className="truncate text-xs text-muted-foreground">{item.reference}</span>
+                                    )}
+                                  </div>
+                                  {needsReorder && (
+                                    <Badge variant={outOfStock ? "danger" : "warning"}>
+                                      {t(outOfStock ? "outOfStock" : "belowReorderPoint")}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                                  <div className="grid gap-0.5">
+                                    <dt className="text-xs text-muted-foreground">{t("columnsStock")}</dt>
+                                    <dd className="tabular-nums">
+                                      {Number(item.onHand).toLocaleString(locale)} {tForm(`materialUnits.${item.unit}`)}
+                                    </dd>
+                                  </div>
+                                  <div className="grid gap-0.5">
+                                    <dt className="text-xs text-muted-foreground">{t("columnsReorder")}</dt>
+                                    <dd className="tabular-nums">{Number(item.reorderPoint).toLocaleString(locale)}</dd>
+                                  </div>
+                                  <div className="col-span-2 grid gap-0.5">
+                                    <dt className="text-xs text-muted-foreground">{t("columnsSupplier")}</dt>
+                                    <dd className="truncate">{item.vendor?.name ?? t("none")}</dd>
+                                  </div>
+                                </dl>
                               </div>
-                              <div className="grid gap-0.5">
-                                <dt className="text-xs text-muted-foreground">{t("columnsReorder")}</dt>
-                                <dd className="tabular-nums">{Number(item.reorderPoint).toLocaleString(locale)}</dd>
-                              </div>
-                              <div className="col-span-2 grid gap-0.5">
-                                <dt className="text-xs text-muted-foreground">{t("columnsSupplier")}</dt>
-                                <dd className="truncate">{item.vendor?.name ?? t("none")}</dd>
-                              </div>
-                            </dl>
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-w-28 flex-1 whitespace-normal"
-                                onClick={() => setStockAction({ item, kind: "receipt" })}
-                              >
-                                {t("receipt")}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-w-28 flex-1 whitespace-normal"
-                                onClick={() => setStockAction({ item, kind: "consumption" })}
-                              >
-                                {t("consume")}
-                              </Button>
-                            </div>
-                          </div>
-                        </li>
-                      </ReorderableItem>
-                    ))}
-                  </ul>
-                </Reorderable>
-                <div className="hidden lg:block">
-                  <Table reordering={stockReordering}>
-                    <TableCaption className="sr-only">{t("stockTitle")}</TableCaption>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-px"><span className="sr-only">{tReordering("column")}</span></TableHead>
-                        <TableHead>{t("columns.name")}</TableHead>
-                        <TableHead numeric>{t("columnsStock")}</TableHead>
-                        <TableHead numeric>{t("columnsReorder")}</TableHead>
-                        <TableHead>{t("columnsSupplier")}</TableHead>
-                        <TableHead className="text-right">{t("columnsActions")}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {visibleItems.map((item) => (
-                        <TableRow key={item.id} reorderId={item.id}>
-                          <TableCell className="w-px">
-                            <TableDragHandle title={tReordering("temporaryOrder")} />
-                          </TableCell>
-                          <TableCell>
-                            <p className="font-medium">{item.name}</p>
-                            {item.reference && (
-                              <p className="text-xs text-muted-foreground">{item.reference}</p>
-                            )}
-                          </TableCell>
-                          <TableCell numeric>
-                            {Number(item.onHand).toLocaleString(locale)}{" "}
-                            {tForm(`materialUnits.${item.unit}`)}
-                          </TableCell>
-                          <TableCell numeric>{Number(item.reorderPoint).toLocaleString(locale)}</TableCell>
-                          <TableCell>{item.vendor?.name ?? t("none")}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setStockAction({ item, kind: "receipt" })}
-                              >
-                                {t("receipt")}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setStockAction({ item, kind: "consumption" })}
-                              >
-                                {t("consume")}
-                              </Button>
-                            </div>
-                          </TableCell>
+                              {renderStockActions(item)}
+                            </li>
+                          </ReorderableItem>
+                        );
+                      })}
+                    </ul>
+                  </Reorderable>
+                  <div className="hidden @5xl/page:block">
+                    <Table reordering={stockReorderEnabled ? stockReordering : undefined}>
+                      <TableCaption className="sr-only">{t("stockTitle")}</TableCaption>
+                      <TableHeader>
+                        <TableRow>
+                          {stockReorderEnabled && (
+                            <TableHead className="w-px"><span className="sr-only">{tReordering("column")}</span></TableHead>
+                          )}
+                          <TableHead>{t("columns.name")}</TableHead>
+                          <TableHead numeric>{t("columnsStock")}</TableHead>
+                          <TableHead numeric>{t("columnsReorder")}</TableHead>
+                          <TableHead className="text-right">{t("columnsActions")}</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </TableSurface>
+                      </TableHeader>
+                      <TableBody>
+                        {visibleItems.map((item) => {
+                          const needsReorder =
+                            Number(item.onHand) <= Number(item.reorderPoint);
+                          const outOfStock = Number(item.onHand) <= 0;
+                          return (
+                            <TableRow
+                              key={item.id}
+                              reorderId={stockReorderEnabled ? item.id : undefined}
+                            >
+                              {stockReorderEnabled && (
+                                <TableCell className="w-px">
+                                  <TableDragHandle title={tReordering("temporaryOrder")} />
+                                </TableCell>
+                              )}
+                              <TableCell>
+                                <div className="grid min-w-0 gap-0.5">
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span className="truncate font-medium">{item.name}</span>
+                                    {needsReorder && (
+                                      <Badge variant={outOfStock ? "danger" : "warning"}>
+                                        {t(outOfStock ? "outOfStock" : "belowReorderPoint")}
+                                      </Badge>
+                                    )}
+                                  </span>
+                                  <span className="truncate text-xs text-muted-foreground">
+                                    {[item.reference, `${t("columnsSupplier")}: ${item.vendor?.name ?? t("none")}`]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell numeric>
+                                {Number(item.onHand).toLocaleString(locale)}{" "}
+                                {tForm(`materialUnits.${item.unit}`)}
+                              </TableCell>
+                              <TableCell numeric>{Number(item.reorderPoint).toLocaleString(locale)}</TableCell>
+                              <TableCell className="text-right">
+                                {renderStockActions(item)}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </TableSurface>
+                <TablePagination
+                  totalCount={items.length}
+                  filteredCount={filteredStockItems.length}
+                  isFiltered={stockFiltered}
+                  pageIndex={stockPagination.pageIndex}
+                  pageSize={stockPagination.pageSize}
+                  pageCount={stockPagination.pageCount}
+                  onPageIndexChange={stockPagination.onPageIndexChange}
+                  onPageSizeChange={stockPagination.onPageSizeChange}
+                />
+              </>
             )}
           </>
         )}
@@ -567,30 +811,35 @@ export function InventoryPageClient() {
         ) : (
           <>
             <TableSurface>
-              <ul aria-label={t("plannedMaterialsTitle")} className="divide-y divide-border-subtle lg:hidden">
-                {visible.length === 0 ? (
+              <ul aria-label={t("plannedMaterialsTitle")} className="flex flex-col divide-y divide-border-subtle @5xl/page:hidden">
+                {plannedFilteredRows.length === 0 ? (
                   <li className="p-4 text-sm text-muted-foreground">{t("noResults")}</li>
                 ) : visible.map((row) => (
-                  <li key={row.key} className="grid gap-2 p-4">
-                    <div className="flex min-w-0 items-start justify-between gap-3">
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="truncate font-medium">{row.name}</span>
-                        {row.reference && (
-                          <span className="truncate text-xs text-muted-foreground">{row.reference}</span>
-                        )}
+                  <li
+                    key={row.key}
+                    className="flex min-w-0 items-center justify-between gap-3 px-3 py-3"
+                  >
+                    <div className="grid min-w-0 flex-1 gap-1">
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="truncate font-medium">{row.name}</span>
+                          {row.reference && (
+                            <span className="truncate text-xs text-muted-foreground">{row.reference}</span>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-right font-medium tabular-nums">
+                          {row.quantity.toLocaleString(locale)} {tForm(`materialUnits.${row.unit}`)}
+                        </span>
                       </div>
-                      <span className="shrink-0 text-right font-medium tabular-nums">
-                        {row.quantity.toLocaleString(locale)} {tForm(`materialUnits.${row.unit}`)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span>{t("columns.tasks")}: <span className="tabular-nums">{row.taskCount}</span></span>
-                      <span>{t("columns.cost")}: {row.cost > 0 ? money.format(row.cost) : t("none")}</span>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>{t("columns.tasks")}: <span className="tabular-nums">{row.taskCount}</span></span>
+                        <span>{t("columns.cost")}: {row.cost > 0 ? money.format(row.cost) : t("none")}</span>
+                      </div>
                     </div>
                   </li>
                 ))}
               </ul>
-              <div className="hidden lg:block">
+              <div className="hidden @5xl/page:block">
               <Table>
                 <TableCaption className="sr-only">
                   {t("plannedMaterialsTitle")}
@@ -598,40 +847,41 @@ export function InventoryPageClient() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("columns.name")}</TableHead>
-                    <TableHead>
-                      {t("columns.reference")}
-                    </TableHead>
-                    <TableHead numeric>
+                    <TableHead numeric className="min-w-36">
                       {t("columns.quantity")}
                     </TableHead>
-                    <TableHead numeric>
+                    <TableHead numeric className="min-w-24">
                       {t("columns.tasks")}
                     </TableHead>
-                    <TableHead numeric>
+                    <TableHead numeric className="min-w-36">
                       {t("columns.cost")}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visible.length === 0 && (
-                    <TableEmptyRow colSpan={5}>{t("noResults")}</TableEmptyRow>
+                  {plannedFilteredRows.length === 0 && (
+                    <TableEmptyRow colSpan={4}>{t("noResults")}</TableEmptyRow>
                   )}
                   {visible.map((row) => (
                     <TableRow key={row.key}>
-                      <TableCell className="font-medium">{row.name}</TableCell>
                       <TableCell>
-                        {row.reference ?? t("none")}
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="truncate font-medium">{row.name}</span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {row.reference ?? t("none")}
+                          </span>
+                        </div>
                       </TableCell>
-                      <TableCell numeric>
+                      <TableCell numeric className="min-w-36">
                         {row.quantity.toLocaleString(locale)}{" "}
                         <span className="text-muted-foreground">
                           {tForm(`materialUnits.${row.unit}`)}
                         </span>
                       </TableCell>
-                      <TableCell numeric>
+                      <TableCell numeric className="min-w-24">
                         {row.taskCount}
                       </TableCell>
-                      <TableCell numeric>
+                      <TableCell numeric className="min-w-36">
                         {row.cost > 0 ? money.format(row.cost) : t("none")}
                       </TableCell>
                     </TableRow>
@@ -640,6 +890,16 @@ export function InventoryPageClient() {
               </Table>
               </div>
             </TableSurface>
+            <TablePagination
+              totalCount={rows.length}
+              filteredCount={plannedFilteredRows.length}
+              isFiltered={plannedFiltered}
+              pageIndex={plannedPagination.pageIndex}
+              pageSize={plannedPagination.pageSize}
+              pageCount={plannedPagination.pageCount}
+              onPageIndexChange={plannedPagination.onPageIndexChange}
+              onPageSizeChange={plannedPagination.onPageSizeChange}
+            />
           </>
         )}
       </section>

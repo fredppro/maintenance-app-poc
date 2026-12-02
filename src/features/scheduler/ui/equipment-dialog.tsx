@@ -17,10 +17,8 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -29,11 +27,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Separator } from "@/components/ui/separator";
-import { ChecklistTemplateEditor } from "./checklist-template-editor";
+import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -43,7 +40,6 @@ import {
   getEquipmentRelocations,
   getMaintenancePoints,
   relocateEquipment as dbRelocateEquipment,
-  saveMaintenancePoint,
   updateEquipment as dbUpdateEquipment,
 } from "../server/actions";
 import { useSchedulerStore } from "../store/scheduler-provider";
@@ -54,12 +50,15 @@ import {
   type EquipmentImageValue,
 } from "./equipment-image-field";
 import { getImageUploadErrorKey } from "@/features/files/client/image";
+import {
+  MaintenancePointConfigurator,
+  maintenancePointsFromServer,
+  type MaintenancePointDraft,
+} from "./maintenance-point-configurator";
 
 const NO_SECTION = "__none__";
 
 type Relocation = Awaited<ReturnType<typeof getEquipmentRelocations>>[number];
-type MaintenancePoint = Awaited<ReturnType<typeof getMaintenancePoints>>[number];
-
 /** Create/edit equipment: photo, details and location (site, section, history). */
 export function EquipmentDialog({
   open,
@@ -96,18 +95,17 @@ export function EquipmentDialog({
   const [addingSection, setAddingSection] = useState(false);
   const [creatingSection, setCreatingSection] = useState(false);
   const [history, setHistory] = useState<Relocation[]>([]);
-  const [maintenancePoints, setMaintenancePoints] = useState<MaintenancePoint[]>([]);
-  const [pointId, setPointId] = useState<string | null>(null);
-  const [pointName, setPointName] = useState("");
-  const [pointDescription, setPointDescription] = useState("");
-  const [pointChecklist, setPointChecklist] = useState<string[]>([]);
-  const [pointDraftDirty, setPointDraftDirty] = useState(false);
+  const [maintenancePoints, setMaintenancePoints] = useState<MaintenancePointDraft[]>([]);
+  const [maintenancePointsChanged, setMaintenancePointsChanged] = useState(false);
+  const [pointEditorOpen, setPointEditorOpen] = useState(false);
+  const [pointsLoadState, setPointsLoadState] = useState<"ready" | "loading" | "failed">("ready");
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<ReturnType<typeof getImageUploadErrorKey> | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    let active = true;
     // Form state is re-seeded each time the dialog opens or its subject changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setName(equipment?.name ?? "");
@@ -121,28 +119,31 @@ export function EquipmentDialog({
     setCreatingSection(false);
     setHistory([]);
     setMaintenancePoints([]);
-    setPointId(null);
-    setPointName("");
-    setPointDescription("");
-    setPointChecklist([]);
-    setPointDraftDirty(false);
+    setMaintenancePointsChanged(false);
+    setPointEditorOpen(false);
+    setPointsLoadState(equipment ? "loading" : "ready");
     if (equipment) {
       getEquipmentRelocations(equipment.id)
-        .then(setHistory)
+        .then((result) => {
+          if (active) setHistory(result);
+        })
         .catch(() => undefined);
       getMaintenancePoints(equipment.id)
-        .then(setMaintenancePoints)
-        .catch(() => toast.error(t("failedLoadMaintenanceHistory")));
+        .then((points) => {
+          if (!active) return;
+          setMaintenancePoints(maintenancePointsFromServer(points));
+          setPointsLoadState("ready");
+        })
+        .catch(() => {
+          if (!active) return;
+          setPointsLoadState("failed");
+          toast.error(t("failedLoadMaintenanceHistory"));
+        });
     }
+    return () => {
+      active = false;
+    };
   }, [open, equipment, currentSiteId, t]);
-
-  function editMaintenancePoint(point: MaintenancePoint) {
-    setPointId(point.id);
-    setPointName(point.name);
-    setPointDescription(point.description ?? "");
-    setPointChecklist(point.checklistItems.map((item) => item.title));
-    setPointDraftDirty(false);
-  }
 
   const siteSections = useMemo(
     () => sections.filter((s) => s.siteId === siteId),
@@ -178,18 +179,8 @@ export function EquipmentDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || saving) return;
-    const hasPointDraft =
-      !!pointId ||
-      !!pointName.trim() ||
-      !!pointDescription.trim() ||
-      pointChecklist.some((item) => item.trim());
-    if (
-      equipment &&
-      pointDraftDirty &&
-      hasPointDraft &&
-      !pointName.trim()
-    ) {
-      toast.error(t("maintenancePointNameRequired"));
+    if (pointEditorOpen) {
+      toast.error(t("maintenancePointFinishEditing"));
       return;
     }
     setSaving(true);
@@ -218,33 +209,33 @@ export function EquipmentDialog({
         category: category.trim() || null,
         imageFileId,
       };
+      const pointDefinitions = maintenancePoints.map((point) => ({
+        ...(equipment && point.id ? { id: point.id } : {}),
+        name: point.name,
+        description: point.description.trim() || null,
+        checklistItems: point.checklistItems
+          .map((item) => item.title.trim())
+          .filter(Boolean),
+      }));
       if (equipment) {
-        const updated = await dbUpdateEquipment(equipment.id, details);
-        updateEquipment(updated);
-        if (pointDraftDirty && hasPointDraft) {
-          try {
-            const savedPoint = await saveMaintenancePoint(equipment.id, {
-              id: pointId,
-              name: pointName.trim(),
-              description: pointDescription,
-              checklistItems: pointChecklist
-                .map((item) => item.trim())
-                .filter(Boolean),
-            });
-            setPointId(savedPoint.id);
-            setPointDraftDirty(false);
-            try {
-              setMaintenancePoints(await getMaintenancePoints(equipment.id));
-            } catch {
-              toast.error(t("failedLoadMaintenanceHistory"));
-            }
-          } catch {
-            toast.error(t("failedSaveMaintenancePoint"));
-            return;
-          }
-        } else if (pointDraftDirty) {
-          setPointDraftDirty(false);
+        let updated: Equipment;
+        try {
+          updated = await dbUpdateEquipment(equipment.id, {
+            ...details,
+            ...(maintenancePointsChanged
+              ? { maintenancePoints: pointDefinitions }
+              : {}),
+          });
+        } catch {
+          toast.error(
+            maintenancePointsChanged
+              ? t("failedSaveMaintenancePoint")
+              : t("failedUpdateEquipment"),
+          );
+          return;
         }
+        updateEquipment(updated);
+        setMaintenancePointsChanged(false);
         if (locationChanged) {
           const moved = await dbRelocateEquipment(equipment.id, {
             siteId,
@@ -263,7 +254,11 @@ export function EquipmentDialog({
         }
       } else {
         addEquipment(
-          await dbAddEquipment({ ...details, sectionId: nextSectionId }),
+          await dbAddEquipment({
+            ...details,
+            sectionId: nextSectionId,
+            maintenancePoints: pointDefinitions,
+          }),
         );
         toast.success(t("equipmentAdded"));
       }
@@ -474,98 +469,17 @@ export function EquipmentDialog({
                   </ol>
                 </section>
               )}
-              {equipment && (
-                <>
-                  <FieldSet>
-                    <FieldLegend variant="label">
-                      {t("maintenancePoints")}
-                    </FieldLegend>
-                    {maintenancePoints.length > 0 ? (
-                      <ul className="space-y-2">
-                        {maintenancePoints.map((point) => (
-                          <li
-                            key={point.id}
-                            className="flex items-start justify-between gap-3 rounded-md border p-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium">{point.name}</p>
-                              {point.description && (
-                                <p className="text-sm text-muted-foreground">
-                                  {point.description}
-                                </p>
-                              )}
-                              <p className="text-xs text-muted-foreground">
-                                {t("pointChecklistCount", {
-                                  count: point.checklistItems.length,
-                                })}
-                              </p>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => editMaintenancePoint(point)}
-                            >
-                              {t("editMaintenancePoint")}
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        {t("noMaintenancePoints")}
-                      </p>
-                    )}
-                    <Field>
-                      <FieldLabel htmlFor="maintenance-point-name">
-                        {t("maintenancePointName")}
-                      </FieldLabel>
-                      <Input
-                        id="maintenance-point-name"
-                        value={pointName}
-                        onChange={(event) => {
-                          setPointName(event.target.value);
-                          setPointDraftDirty(true);
-                        }}
-                        maxLength={120}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="maintenance-point-description">
-                        {t("maintenancePointDescription")}
-                      </FieldLabel>
-                      <Textarea
-                        id="maintenance-point-description"
-                        value={pointDescription}
-                        onChange={(event) => {
-                          setPointDescription(event.target.value);
-                          setPointDraftDirty(true);
-                        }}
-                        maxLength={1000}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldTitle>{t("pointChecklist")}</FieldTitle>
-                      <ChecklistTemplateEditor
-                        value={pointChecklist}
-                        onChange={(value) => {
-                          setPointChecklist(value);
-                          setPointDraftDirty(true);
-                        }}
-                        canAdd={Boolean(pointName.trim())}
-                      />
-                      {!pointName.trim() && (
-                        <FieldDescription>
-                          {t("checklistRequiresPointName")}
-                        </FieldDescription>
-                      )}
-                    </Field>
-                    <FieldDescription>
-                      {t("maintenancePointSaveWithEquipment")}
-                    </FieldDescription>
-                  </FieldSet>
-                </>
-              )}
+              <MaintenancePointConfigurator
+                value={maintenancePoints}
+                onChange={(points) => {
+                  setMaintenancePoints(points);
+                  setMaintenancePointsChanged(true);
+                }}
+                onEditingChange={setPointEditorOpen}
+                disabled={saving}
+                loading={pointsLoadState === "loading"}
+                loadFailed={pointsLoadState === "failed"}
+              />
             </FieldGroup>
           </SheetBody>
           <Separator />

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
+import { semanticTones } from "@/components/ui/semantic-tones";
 import { SchedulerStoreProvider } from "@/features/scheduler/store/scheduler-provider";
 import type { MaintenanceEntry } from "@/features/scheduler/types";
 import { InventoryPageClient } from "./inventory-page-client";
@@ -47,6 +48,18 @@ function renderPage(state: object) {
   );
 }
 
+async function chooseOption(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  stepsFromSelected: number,
+) {
+  const trigger = screen.getByRole("combobox", { name: label });
+  trigger.focus();
+  await user.keyboard("{ArrowDown}");
+  await screen.findByRole("listbox");
+  await user.keyboard(`${"{ArrowDown}".repeat(stepsFromSelected)}{Enter}`);
+}
+
 describe("InventoryPageClient", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -60,8 +73,8 @@ describe("InventoryPageClient", () => {
     getInventoryItemsMock.mockResolvedValue([stockItem, secondStockItem]);
     const user = userEvent.setup();
     const { container } = renderPage({ entries: [] });
-    const toolbar = container.querySelector('[data-slot="inventory-toolbar"]');
-    const search = screen.getByRole("textbox", { name: "Search materials…" });
+    const toolbar = container.querySelector('[data-slot="page-toolbar"]');
+    const search = screen.getByRole("searchbox", { name: "Search materials…" });
     const stockList = await screen.findByRole("list", { name: "Stock catalog" });
 
     expect(toolbar).toContainElement(search);
@@ -73,19 +86,19 @@ describe("InventoryPageClient", () => {
 
     await user.click(screen.getByRole("tab", { name: "Planned materials" }));
     const plannedList = await screen.findByRole("list", { name: "Planned materials" });
-    expect(container.querySelector('[data-slot="inventory-toolbar"]')).toBe(toolbar);
-    expect(screen.getByRole("textbox", { name: "Search materials…" })).toHaveValue("acme");
-    expect(toolbar?.querySelector("button")).toHaveAttribute("aria-hidden", "true");
-    expect(toolbar?.querySelector("button")).toBeDisabled();
+    expect(container.querySelector('[data-slot="page-toolbar"]')).toBe(toolbar);
+    expect(screen.getByRole("searchbox", { name: "Search materials…" })).toHaveValue("acme");
+    expect(within(toolbar as HTMLElement).queryByRole("button", { name: "Add stock item" }))
+      .not.toBeInTheDocument();
     expect(
       within(plannedList)
-        .getByText("No results match your search."),
+        .getByText("No materials match the current search or filters."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add stock item" })).not.toBeInTheDocument();
 
-    await user.clear(screen.getByRole("textbox", { name: "Search materials…" }));
+    await user.clear(screen.getByRole("searchbox", { name: "Search materials…" }));
     expect(await screen.findByText("No materials yet")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Search materials…" })).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "Search materials…" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add stock item" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Stock catalog" }));
     expect(await screen.findByRole("button", { name: "Add stock item" })).toBeInTheDocument();
@@ -114,7 +127,10 @@ describe("InventoryPageClient", () => {
       const user = userEvent.setup();
       renderPage({ entries: [] });
       const stockList = await screen.findByRole("list", { name: "Stock catalog" });
-      await user.click(await within(stockList).findByRole("button", { name: action }));
+      await user.click(
+        within(stockList).getByRole("button", { name: "Actions: Bearing" }),
+      );
+      await user.click(await screen.findByRole("menuitem", { name: action }));
       const dialog = screen.getByRole("dialog", { name: action });
       const body = dialog.querySelector("[data-slot=sheet-body]");
       expect(dialog).toHaveAttribute("data-variant", "inset");
@@ -165,6 +181,95 @@ describe("InventoryPageClient", () => {
     expect(await screen.findByText("No materials yet")).toBeInTheDocument();
   });
 
+  it("shows a clear healthy state when all stock is above its reorder point", async () => {
+    getInventoryItemsMock.mockResolvedValue([stockItem]);
+    renderPage({ entries: [] });
+
+    const reminders = await screen.findByRole("region", {
+      name: "Purchase reminders",
+    });
+    expect(within(reminders).getByText("All stock levels are healthy"))
+      .toBeInTheDocument();
+    expect(within(reminders).getByText("No reorder is required for 1 stock item."))
+      .toBeInTheDocument();
+    expect(within(reminders).getByRole("status")).toHaveClass(
+      ...semanticTones.success.alert.split(" "),
+    );
+  });
+
+  it("summarizes urgent reorders and filters the stock table to affected items", async () => {
+    const outOfStockItem = {
+      ...stockItem,
+      id: "stock-3",
+      name: "Filter",
+      onHand: 0,
+      reorderPoint: 2,
+    };
+    getInventoryItemsMock.mockResolvedValue([stockItem, secondStockItem, outOfStockItem]);
+    const user = userEvent.setup();
+    renderPage({ entries: [] });
+
+    const reminders = await screen.findByRole("region", {
+      name: "Purchase reminders",
+    });
+    expect(within(reminders).getByText("2 items need reordering")).toBeInTheDocument();
+    expect(
+      within(reminders).getByText(
+        "At least one item is out of stock. Review affected items in the stock table.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(reminders).queryByText("Filter")).not.toBeInTheDocument();
+    expect(within(reminders).getByRole("alert")).toHaveClass(
+      ...semanticTones.danger.alert.split(" "),
+    );
+
+    await user.click(
+      within(reminders).getByRole("button", { name: "View affected items" }),
+    );
+    expect(screen.getByRole("searchbox", { name: "Search materials…" }))
+      .toHaveValue("");
+    const stockList = await screen.findByRole("list", { name: "Stock catalog" });
+    expect(within(stockList).getByText("Filter")).toBeInTheDocument();
+    expect(within(stockList).getByText("Oil")).toBeInTheDocument();
+    expect(within(stockList).queryByText("Bearing")).not.toBeInTheDocument();
+  });
+
+  it("uses a restrained warning surface for reorder reminders with stock remaining", async () => {
+    getInventoryItemsMock.mockResolvedValue([secondStockItem]);
+    renderPage({ entries: [] });
+
+    const reminders = await screen.findByRole("region", {
+      name: "Purchase reminders",
+    });
+    expect(within(reminders).getByRole("status")).toHaveClass(
+      ...semanticTones.warning.alert.split(" "),
+    );
+    expect(within(reminders).getByText("1 item needs reordering")).toBeInTheDocument();
+    expect(within(reminders).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("filters stock status and sorts planned materials without losing result counts", async () => {
+    getInventoryItemsMock.mockResolvedValue([stockItem, secondStockItem]);
+    const user = userEvent.setup();
+    const { container } = renderPage({ entries });
+    const stockList = await screen.findByRole("list", { name: "Stock catalog" });
+
+    await chooseOption(user, "Filter by stock status", 1);
+    expect(within(stockList).getByText("Oil")).toBeInTheDocument();
+    expect(within(stockList).queryByText("Bearing")).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-slot="table-pagination"] [role="status"]'),
+    ).toHaveTextContent("Showing 1–1 of 1 result (2 total)");
+
+    await user.click(screen.getByRole("tab", { name: "Planned materials" }));
+    await chooseOption(user, "Sort by", 1);
+    const plannedList = await screen.findByRole("list", { name: "Planned materials" });
+    expect(plannedList.querySelector("li")).toHaveTextContent("Oil");
+    expect(
+      container.querySelector('[data-slot="table-pagination"] [role="status"]'),
+    ).toHaveTextContent("Showing 1–2 of 2 items");
+  });
+
   it("does not leave stale content after rapid tab switches", async () => {
     getInventoryItemsMock.mockResolvedValue([stockItem]);
     const user = userEvent.setup();
@@ -183,8 +288,8 @@ describe("InventoryPageClient", () => {
     await user.click(screen.getByRole("tab", { name: "Planned materials" }));
     const table = await screen.findByRole("table", { name: "Planned materials" });
     const mobileList = await screen.findByRole("list", { name: "Planned materials" });
-    expect(table.querySelector("tbody")).toHaveClass("bg-background");
-    expect(mobileList).toHaveClass("lg:hidden");
+    expect(table.querySelector("tbody")).toHaveClass("bg-card");
+    expect(mobileList).toHaveClass("@5xl/page:hidden");
     const oilRow = within(mobileList).getByText("Oil").closest("li");
     expect(oilRow).not.toBeNull();
     expect(within(oilRow as HTMLElement).getByText(/Tasks:/)).toHaveTextContent("2");
@@ -192,13 +297,18 @@ describe("InventoryPageClient", () => {
     const oil = screen.getByRole("row", { name: /Oil/ });
     expect(oil).toHaveTextContent("5");
     expect(oil).toHaveTextContent("2");
+    expect(screen.getByRole("columnheader", { name: "Total quantity" })).toHaveClass("min-w-36");
+    expect(screen.getByRole("columnheader", { name: "Est. cost" })).toHaveClass("min-w-36");
+    const oilCells = within(oil).getAllByRole("cell");
+    expect(oilCells[1]).toHaveClass("min-w-36");
+    expect(oilCells[3]).toHaveClass("min-w-36");
   });
 
   it("filters materials by name", async () => {
     const user = userEvent.setup();
     renderPage({ entries });
     await user.click(screen.getByRole("tab", { name: "Planned materials" }));
-    await user.type(screen.getByRole("textbox", { name: /search materials/i }), "grea");
+    await user.type(screen.getByRole("searchbox", { name: /search materials/i }), "grea");
     const mobileList = await screen.findByRole("list", { name: "Planned materials" });
     expect(within(mobileList).queryByText("Oil")).not.toBeInTheDocument();
     expect(within(mobileList).getByText("Grease")).toBeInTheDocument();

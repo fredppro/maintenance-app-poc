@@ -52,10 +52,12 @@ describe("MaintenanceSearch", () => {
   it("opens with input focus, closes with Escape and returns focus to its trigger", async () => {
     const user = userEvent.setup();
     renderSearch();
-    const trigger = screen.getByRole("button", { name: /Search maintenance/ });
+    const trigger = screen.getByRole("button", { name: /^Search\b/ });
     expect(trigger).toHaveAttribute("aria-keyshortcuts", "Meta+K");
-    expect(trigger).toHaveAccessibleName(`${messages.Search.placeholder} ⌘K`);
-    expect(trigger).toHaveTextContent("⌘K");
+    expect(trigger).toHaveAccessibleName("Search ⌘K");
+    expect(trigger).toHaveTextContent(messages.Search.triggerLabel);
+    expect(trigger.parentElement).toHaveClass("min-w-28", "shrink-0");
+    expect(trigger.parentElement).toHaveTextContent("⌘K");
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "Search maintenance" })).toHaveAccessibleDescription(messages.Search.description);
     expect(screen.getByRole("combobox", { name: messages.Grid.searchTasks })).toHaveFocus();
@@ -70,9 +72,9 @@ describe("MaintenanceSearch", () => {
   ])("toggles with the platform shortcut on %s", async (platform, shortcut, metaKey, ctrlKey, hint) => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
     renderSearch();
-    const trigger = screen.getByRole("button", { name: /Search maintenance/ });
+    const trigger = screen.getByRole("button", { name: /^Search\b/ });
     expect(trigger).toHaveAttribute("aria-keyshortcuts", shortcut);
-    expect(trigger).toHaveTextContent(hint);
+    expect(trigger.parentElement).toHaveTextContent(hint);
     fireEvent.keyDown(document, { key: "k", metaKey, ctrlKey });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "K", metaKey, ctrlKey });
@@ -84,19 +86,21 @@ describe("MaintenanceSearch", () => {
     async (query) => {
       const user = userEvent.setup();
       renderSearch();
-      await user.click(screen.getByRole("button", { name: /Search maintenance/ }));
+      const trigger = screen.getByRole("button", { name: /^Search\b/ });
+      await user.click(trigger);
       await user.type(screen.getByRole("combobox", { name: messages.Grid.searchTasks }), query);
       expect(screen.getByRole("option", { name: /Replace bearing/ })).toHaveTextContent("Workshop Lathe");
       expect(screen.getByLabelText("Shared schedule filter")).toHaveTextContent(query);
       await user.keyboard("{Escape}");
-      expect(screen.getByRole("button", { name: /Search maintenance/ })).toHaveTextContent(query);
+      expect(trigger).toHaveTextContent(query);
+      expect(trigger).toHaveAccessibleName(`Search ${query} ⌘K`);
     },
   );
 
   it("provides an empty state and clears both the query and timeline filter without losing focus", async () => {
     const user = userEvent.setup();
     renderSearch();
-    await user.click(screen.getByRole("button", { name: /Search maintenance/ }));
+    await user.click(screen.getByRole("button", { name: /^Search\b/ }));
     const input = screen.getByRole("combobox", { name: messages.Grid.searchTasks });
     await user.type(input, "unmatched");
     expect(screen.getByText(messages.Grid.noSearchResults)).toBeVisible();
@@ -111,7 +115,7 @@ describe("MaintenanceSearch", () => {
   it("selects search results with the keyboard and preserves encoded task routing", async () => {
     const user = userEvent.setup();
     renderSearch();
-    await user.click(screen.getByRole("button", { name: /Search maintenance/ }));
+    await user.click(screen.getByRole("button", { name: /^Search\b/ }));
     await user.type(screen.getByRole("combobox", { name: messages.Grid.searchTasks }), "bearing");
     await user.keyboard("{ArrowDown}{Enter}");
     expect(router.push).toHaveBeenCalledWith("/?taskId=bearing%20%2F%20replacement");

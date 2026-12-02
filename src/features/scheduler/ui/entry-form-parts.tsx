@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Accordion,
@@ -55,7 +54,9 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 import { motionTransitions } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { getCurrencySymbol } from "@/features/scheduler/utils/currency";
 import {
   calculateWorkLogEnd,
@@ -67,7 +68,15 @@ import {
 } from "@/features/scheduler/utils/schedule";
 import { getMaintenancePoints } from "../server/actions";
 import { differenceInMinutes } from "date-fns";
-import { AlertCircle, Clock, Info, Plus, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Info,
+  LoaderCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
@@ -75,7 +84,7 @@ import {
   useFieldArray,
   type UseFormReturn,
 } from "react-hook-form";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   formatTimeInTimeZone,
   formatDateOnlyInTimeZone,
@@ -83,8 +92,14 @@ import {
 } from "@/lib/time-zone";
 import * as z from "zod";
 import { MaterialUnit } from "../../../../prisma/generated/prisma/enums";
-import { motion } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type Variants,
+} from "motion/react";
 import type { AppLocale } from "src/i18n/locale";
+import { ChecklistItemSurface } from "./checklist-item-surface";
 
 export const materialSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -145,9 +160,11 @@ export const dailyHoursFormSchema = z
 export function FieldInfoTooltip({
   label,
   children,
+  className,
 }: {
   label: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <Tooltip>
@@ -156,6 +173,7 @@ export function FieldInfoTooltip({
           type="button"
           variant="ghost"
           size="icon-xs"
+          className={className}
           aria-label={label}
         >
           <Info />
@@ -297,67 +315,224 @@ export function ChecklistEditor({
   sectionId?: string;
 }) {
   const t = useTranslations("Form");
+  const reduceMotion = useReducedMotion();
+  const shouldReduceMotion = reduceMotion ?? false;
   const completedCount = value.filter((item) => item.isComplete).length;
+  const completionPercent = value.length > 0
+    ? Math.round((completedCount / value.length) * 100)
+    : 0;
+  const checklistMotionVariants = useMemo(() => {
+    const rowStagger = shouldReduceMotion
+      ? 0
+      : Math.min(0.04, 0.16 / Math.max(value.length, 1));
+    const list: Variants = {
+      hidden: { opacity: 0 },
+      visible: {
+        opacity: 1,
+        transition: {
+          staggerChildren: rowStagger,
+          delayChildren: shouldReduceMotion ? 0 : 0.04,
+        },
+      },
+    };
+    const row: Variants = {
+      hidden: {
+        opacity: 0,
+        y: shouldReduceMotion ? 0 : -6,
+        transition: {
+          duration: shouldReduceMotion ? 0.08 : 0.12,
+          ease: "easeOut",
+        },
+      },
+      visible: {
+        opacity: 1,
+        y: 0,
+        transition: {
+          duration: shouldReduceMotion ? 0.08 : 0.2,
+          ease: "easeOut",
+        },
+      },
+    };
+    return { list, row };
+  }, [shouldReduceMotion, value.length]);
+  const isComplete = value.length > 0 && completedCount === value.length;
+  const [completionVisual, setCompletionVisual] = useState<{
+    isComplete: boolean;
+    phase: "incomplete" | "completing" | "complete";
+  }>(() => ({
+    isComplete,
+    phase: isComplete ? "complete" : "incomplete",
+  }));
+  if (
+    completionVisual.isComplete !== isComplete ||
+    (reduceMotion && completionVisual.phase === "completing")
+  ) {
+    setCompletionVisual({
+      isComplete,
+      phase: !isComplete ? "incomplete" : reduceMotion ? "complete" : "completing",
+    });
+  }
+
+  useEffect(() => {
+    if (completionVisual.phase !== "completing") return;
+    const timer = window.setTimeout(() => {
+      setCompletionVisual((current) =>
+        current.phase === "completing"
+          ? { ...current, phase: "complete" }
+          : current,
+      );
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [completionVisual.phase]);
+
   return (
     <FormSection id={sectionId} title={t("checklist.title")} showSeparator>
       {maintenancePointField}
       {value.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("checklist.empty")}</p>
       ) : (
-        <Accordion
-          type="single"
-          collapsible
-          defaultValue={readOnly ? undefined : "checklist-items"}
-          className="rounded-md border px-3"
-        >
-          <AccordionItem value="checklist-items" className="border-b-0">
-            <AccordionTrigger className="py-3 hover:no-underline">
-              <span>{t("checklist.items")}</span>
-              <Badge
-                variant={completedCount === value.length ? "success" : "secondary"}
-                className="ml-auto mr-2 tabular-nums"
-              >
-                {t("checklist.progress", {
-                  completed: completedCount,
-                  total: value.length,
-                })}
-              </Badge>
-            </AccordionTrigger>
-            <AccordionContent className="pb-3">
-              <div className="flex flex-col gap-2">
-                {value.map((item, index) => (
-                  <label
-                    key={item.id}
-                    className="flex min-h-11 items-center gap-3 rounded-md border p-3 text-sm"
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">{t("checklist.progressLabel")}</p>
+            <AnimatePresence mode="wait" initial={false}>
+              {completionVisual.phase === "completing" ? (
+                <motion.span
+                  key="completing"
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  role="status"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
+                >
+                  <motion.span
+                    animate={reduceMotion ? undefined : { rotate: 360 }}
+                    transition={{
+                      duration: 0.7,
+                      ease: "linear",
+                      repeat: reduceMotion ? 0 : Infinity,
+                    }}
+                    className="inline-flex"
                   >
-                    <Checkbox
-                      checked={item.isComplete}
-                      disabled={readOnly}
-                      onCheckedChange={(checked) =>
-                        onChange?.(
-                          value.map((current, currentIndex) =>
-                            currentIndex === index
-                              ? { ...current, isComplete: checked === true }
-                              : current,
-                          ),
-                        )
-                      }
-                    />
-                    <span
-                      className={
-                        item.isComplete
-                          ? "line-through text-muted-foreground"
-                          : ""
-                      }
-                    >
-                      {item.title}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
+                    <LoaderCircle aria-hidden="true" className="size-4" />
+                  </motion.span>
+                  {t("checklist.completing")}
+                </motion.span>
+              ) : completionVisual.phase === "complete" ? (
+                <motion.span
+                  key="complete"
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  role="status"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-success"
+                >
+                  <CheckCircle2 aria-hidden="true" className="size-4" />
+                  {t("checklist.completed")}
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="progress"
+                  initial={reduceMotion ? false : { opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reduceMotion ? 0.1 : 0.18, ease: "easeOut" }}
+                  aria-live="polite"
+                  className="text-sm tabular-nums text-muted-foreground"
+                >
+                  {t("checklist.progressPercent", {
+                    completed: completedCount,
+                    total: value.length,
+                    percent: completionPercent,
+                  })}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
+          <Progress
+            value={completionPercent}
+            indicator={
+              <motion.div
+                data-slot="progress-indicator"
+                aria-hidden="true"
+                className="h-full w-full flex-1 rounded-full bg-primary"
+                initial={false}
+                animate={{ x: `${completionPercent - 100}%` }}
+                transition={shouldReduceMotion
+                  ? { duration: 0.1, ease: "easeOut" }
+                  : {
+                      type: "spring",
+                      stiffness: 170,
+                      damping: 27,
+                      mass: 0.9,
+                    }}
+              />
+            }
+            aria-label={t("checklist.progressLabel")}
+            aria-valuetext={t("checklist.progressPercent", {
+              completed: completedCount,
+              total: value.length,
+              percent: completionPercent,
+            })}
+          />
+          <Accordion
+            type="single"
+            collapsible
+            defaultValue={readOnly ? undefined : "checklist-items"}
+            className="rounded-md border px-3"
+          >
+            <AccordionItem value="checklist-items" className="border-b-0">
+              <AccordionTrigger className="py-3 hover:no-underline">
+                <span>{t("checklist.items")}</span>
+              </AccordionTrigger>
+              <AccordionContent className="pb-3">
+                <motion.div
+                  initial="hidden"
+                  animate="visible"
+                    variants={checklistMotionVariants.list}
+                    className="flex flex-col gap-2"
+                  >
+                    {value.map((item, index) => (
+                      <motion.div
+                        key={item.id}
+                        variants={checklistMotionVariants.row}
+                      >
+                        <ChecklistItemSurface
+                          asChild
+                          completed={item.isComplete}
+                        >
+                          <label className="cursor-pointer">
+                            <Checkbox
+                              checked={item.isComplete}
+                              disabled={readOnly}
+                              onCheckedChange={(checked) =>
+                                onChange?.(
+                                  value.map((current, currentIndex) =>
+                                    currentIndex === index
+                                      ? { ...current, isComplete: checked === true }
+                                      : current,
+                                  ),
+                                )
+                              }
+                            />
+                            <span
+                              className={cn(
+                                "min-w-0 flex-1 transition-colors",
+                                item.isComplete && "text-muted-foreground line-through",
+                              )}
+                            >
+                              {item.title}
+                            </span>
+                          </label>
+                        </ChecklistItemSurface>
+                      </motion.div>
+                    ))}
+                </motion.div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
       )}
     </FormSection>
   );
@@ -474,6 +649,7 @@ export function DailyHoursEditor({
                 </div>
                 <FieldGroup className="grid grid-cols-1 gap-form sm:grid-cols-2">
                   <Field
+                    className="gap-3"
                     data-invalid={
                       showValidationErrors && !row.workerId ? true : undefined
                     }
@@ -507,21 +683,25 @@ export function DailyHoursEditor({
                     )}
                   </Field>
                   <Field
+                    className="gap-3"
                     data-invalid={
                       showValidationErrors && hasUnresolvedStart
                         ? true
                         : undefined
                     }
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-start gap-1">
                       <FieldLabel htmlFor={startInputId}>
                         {t("dailyHours.startDateTime")}
                       </FieldLabel>
-                      <FieldInfoTooltip
-                        label={t("dailyHours.inferredStartInfoLabel")}
-                      >
-                        {t("dailyHours.inferredStartHelp")}
-                      </FieldInfoTooltip>
+                      <span className="relative inline-flex size-0 shrink-0">
+                        <FieldInfoTooltip
+                          label={t("dailyHours.inferredStartInfoLabel")}
+                          className="absolute left-0 -top-1 pointer-coarse:-top-3"
+                        >
+                          {t("dailyHours.inferredStartHelp")}
+                        </FieldInfoTooltip>
+                      </span>
                     </div>
                     <DateTimePicker
                       date={fromZonedDateAndTime(
@@ -659,13 +839,13 @@ export function DailyHoursEditor({
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <span className="font-medium">
-          {t("dailyHours.total")}: {totalHours.toLocaleString()} h
+          {t("dailyHours.total")}: {totalHours.toLocaleString(locale)} h
         </span>
         {[...totals.entries()].map(([workerId, hours]) => (
           <span key={workerId} className="text-muted-foreground">
             {workers.find((worker) => worker.id === workerId)?.name ??
               t("dailyHours.unknownWorker")}
-            : {hours.toLocaleString()} h
+            : {hours.toLocaleString(locale)} h
           </span>
         ))}
       </div>

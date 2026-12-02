@@ -86,6 +86,7 @@ export default function CreateUpdateWorker({
           <FieldLabel htmlFor="worker-name">{t("fieldName")}</FieldLabel>
           <Input
             id="worker-name"
+            autoComplete="name"
             aria-required="true"
             aria-invalid={!!formState.errors.name || undefined}
             aria-describedby={
@@ -103,6 +104,7 @@ export default function CreateUpdateWorker({
           <Input
             id="worker-email"
             type="email"
+            autoComplete="email"
             aria-required="true"
             aria-invalid={!!formState.errors.email || undefined}
             aria-describedby={
@@ -119,6 +121,9 @@ export default function CreateUpdateWorker({
           <FieldLabel htmlFor="worker-phone">{t("fieldPhone")}</FieldLabel>
           <Input
             id="worker-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             aria-invalid={!!formState.errors.phone || undefined}
             aria-describedby={
               formState.errors.phone ? "worker-phone-error" : undefined

@@ -11,7 +11,7 @@ import {
 } from './reorderable'
 
 function TableSurface({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="table-surface" className={cn('overflow-hidden rounded-lg border bg-card', className)} {...props} />
+  return <div data-slot="table-surface" className={cn('overflow-hidden rounded-xl border border-border bg-card', className)} {...props} />
 }
 
 function Table({ className, reordering, ...props }: React.ComponentProps<'table'> & { reordering?: ReorderingOptions }) {
@@ -34,7 +34,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
   return (
     <thead
       data-slot="table-header"
-      className={cn('bg-muted [&_tr]:h-10 [&_tr]:border-b', className)}
+      className={cn('bg-muted/60 [&_tr]:h-12 [&_tr]:border-b', className)}
       {...props}
     />
   )
@@ -44,7 +44,7 @@ function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn('bg-background [&_tr:last-child]:border-0', className)}
+      className={cn('bg-card [&_tr:last-child]:border-0', className)}
       {...props}
     />
   )
@@ -63,12 +63,18 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   )
 }
 
-function TableRow({ className, reorderId, ...props }: React.ComponentProps<'tr'> & { reorderId?: string }) {
+function TableRow({
+  className,
+  reorderId,
+  ...props
+}: React.ComponentProps<'tr'> & {
+  reorderId?: string
+}) {
   const row = (
     <tr
       data-slot="table-row"
       className={cn(
-        'h-table-row hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        'h-table-row border-b border-border-subtle transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
         className,
       )}
       {...props}
@@ -88,7 +94,7 @@ function TableHead({
       scope={scope}
       data-slot="table-head"
       className={cn(
-        'text-foreground h-10 px-table-cell text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+        'text-muted-foreground h-12 px-table-cell text-left align-middle font-semibold whitespace-nowrap [&:has([role=checkbox])]:pr-0',
         numeric && 'text-right tabular-nums',
         className,
       )}
@@ -97,12 +103,18 @@ function TableHead({
   )
 }
 
-function TableCell({ className, numeric = false, ...props }: React.ComponentProps<'td'> & { numeric?: boolean }) {
+function TableCell({
+  className,
+  numeric = false,
+  ...props
+}: React.ComponentProps<'td'> & {
+  numeric?: boolean
+}) {
   return (
     <td
       data-slot="table-cell"
       className={cn(
-        'px-table-cell py-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+        'px-table-cell py-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0',
         numeric && 'text-right tabular-nums',
         className,
       )}

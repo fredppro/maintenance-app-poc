@@ -70,8 +70,8 @@
   --content-width-form: 48rem;
   --letter-spacing-ui: -0.015em;
   --badge-height: 1.5rem;
-  --table-row-height: 3.5rem;
-  --table-cell-padding: 1rem;
+  --table-row-height: 4rem;
+  --table-cell-padding: 1.25rem;
   --tone-info: var(--info);
   --tone-warning: #92400e;
   --tone-success: #166534;

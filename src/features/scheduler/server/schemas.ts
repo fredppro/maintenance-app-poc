@@ -162,22 +162,58 @@ export const equipmentSchema = z.object({
   sectionId: optionalId,
 });
 
-export const equipmentUpdateSchema = z
-  .object({
-    name: z.string().trim().min(1).optional(),
-    category: z.string().trim().nullable().optional(),
-    imageFileId: optionalId,
-  })
-  .refine((equipment) => Object.keys(equipment).length > 0, {
-    message: "At least one equipment field must be provided",
-  });
-
 export const maintenancePointSchema = z.object({
   id: optionalId,
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(1000).nullable().optional(),
   checklistItems: z.array(z.string().trim().min(1).max(300)).max(100),
 });
+
+export const maintenancePointsSchema = z
+  .array(maintenancePointSchema)
+  .max(100)
+  .superRefine((points, ctx) => {
+    const names = new Set<string>();
+    const ids = new Set<string>();
+
+    points.forEach((point, index) => {
+      const normalizedName = point.name.toLowerCase();
+      if (names.has(normalizedName)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index, "name"],
+          message: "Maintenance point names must be unique",
+        });
+      }
+      names.add(normalizedName);
+
+      if (point.id) {
+        if (ids.has(point.id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "id"],
+            message: "Maintenance point IDs must be unique",
+          });
+        }
+        ids.add(point.id);
+      }
+    });
+  });
+
+export const equipmentCreateSchema = equipmentSchema.extend({
+  maintenancePoints: maintenancePointsSchema.optional(),
+});
+
+export const equipmentUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    category: z.string().trim().nullable().optional(),
+    imageFileId: optionalId,
+    maintenancePoints: maintenancePointsSchema.optional(),
+  })
+  .refine((equipment) => Object.keys(equipment).length > 0, {
+    message: "At least one equipment field must be provided",
+  });
 
 export const operatingHourReadingSchema = z.object({
   reading: z.number().finite().min(0).max(9999999999.99),

@@ -1408,12 +1408,75 @@ describe("EditEntryDialog", () => {
     renderDialog(taskWithChecklist);
 
     await user.click(screen.getByRole("tab", { name: "Execution" }));
-    const checklistTrigger = screen.getByRole("button", {
-      name: /Checklist items.*1 of 2 complete/,
-    });
+    const checklistTrigger = screen.getByRole("button", { name: "Checklist items" });
     await user.click(checklistTrigger);
     expect(checklistTrigger).toHaveAttribute("aria-expanded", "false");
-    expect(checklistTrigger).toHaveTextContent("1 of 2 complete");
+    expect(screen.getByText("1 of 2 complete · 50%")).toBeVisible();
+    const progress = screen.getByRole("progressbar", { name: "Execution progress" });
+    expect(progress).toHaveAttribute("aria-valuenow", "50");
+    const indicator = progress.querySelector<HTMLElement>(
+      '[data-slot="progress-indicator"]',
+    );
+    expect(indicator).not.toBeNull();
+    if (!indicator) throw new Error("The progress indicator should be rendered.");
+    expect(indicator).toHaveClass("rounded-full");
+    expect(screen.queryByRole("checkbox", { name: "Check lubrication" }))
+      .not.toBeInTheDocument();
+
+    await user.click(checklistTrigger);
+    expect(checklistTrigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: "Check lubrication" }))
+      .toBeInTheDocument();
+  });
+
+  it("animates progress to a completion state and reverses it when an item is reopened", async () => {
+    const user = userEvent.setup();
+    const taskWithChecklist: MaintenanceEntry = {
+      ...entry,
+      checklistItems: [
+        {
+          id: "check-1",
+          title: "Inspect belt",
+          sortOrder: 0,
+          isComplete: true,
+          createdAt: startTime,
+          completedAt: startTime,
+          sourceItemId: null,
+          completedById: null,
+        },
+        {
+          id: "check-2",
+          title: "Check lubrication",
+          sortOrder: 1,
+          isComplete: false,
+          createdAt: startTime,
+          completedAt: null,
+          sourceItemId: null,
+          completedById: null,
+        },
+      ],
+    };
+    renderDialog(taskWithChecklist);
+    await user.click(screen.getByRole("tab", { name: "Execution" }));
+    expect(screen.queryByRole("button", { name: /add checklist item/i }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /reorder/i }))
+      .not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Check lubrication" }));
+
+    expect(await screen.findByText("Completing checklist…")).toBeInTheDocument();
+    expect(await screen.findByText("Checklist completed")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Execution progress" }))
+      .toHaveAttribute("aria-valuenow", "100");
+
+    await user.click(screen.getByRole("checkbox", { name: "Check lubrication" }));
+    expect(await screen.findByText("1 of 2 complete · 50%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Execution progress" }))
+      .toHaveAttribute("aria-valuenow", "50");
+
+    await user.click(screen.getByRole("checkbox", { name: "Check lubrication" }));
+    expect(await screen.findByText("Completing checklist…")).toBeInTheDocument();
+    expect(await screen.findByText("Checklist completed")).toBeInTheDocument();
   });
 
   it("creates independent work logs for one selected worker and derives the end time", async () => {

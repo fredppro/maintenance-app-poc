@@ -53,4 +53,23 @@ describe("shared animated tabs", () => {
     expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
     expect(list.querySelector('[data-slot="tabs-active-indicator"]')).not.toBeInTheDocument();
   });
+
+  it("allows translated tab labels to shrink without overflowing their list", () => {
+    render(
+      <Tabs defaultValue="catalog">
+        <TabsList aria-label="Inventory view">
+          <TabsTrigger value="catalog">Catálogo de stock</TabsTrigger>
+          <TabsTrigger value="planned">Materiais planeados</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab).toHaveClass("min-w-0");
+      expect(tab.lastElementChild).toHaveClass("truncate");
+    }
+
+    expect(screen.getByRole("tab", { name: "Materiais planeados" }))
+      .toBeInTheDocument();
+  });
 });

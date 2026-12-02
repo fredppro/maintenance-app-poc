@@ -81,7 +81,7 @@ export function TenantContextSelector({
       >
         <SelectTrigger
           aria-label={label}
-          className="w-full min-w-0 max-w-56"
+          className="w-full min-w-0 max-w-full"
         >
           <SelectValue
             placeholder={
@@ -91,16 +91,17 @@ export function TenantContextSelector({
             }
           >
             {selected && !displaySelectedOrganizationName
-              ? selected.siteName
+              ? <span className="block min-w-0 truncate">{selected.siteName}</span>
               : undefined}
           </SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="w-max max-w-[min(24rem,90vw)]">
           <SelectGroup>
             {options.map((option) => (
               <SelectItem
                 key={`${option.organizationId}:${option.siteId}`}
                 value={`${option.organizationId}:${option.siteId}`}
+                className="whitespace-normal break-words"
               >
                 {displayOrganizationName
                   ? `${option.organizationName} — ${option.siteName}`

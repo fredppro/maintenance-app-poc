@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import * as RechartsPrimitive from 'recharts'
+import { useLocale } from 'next-intl'
 
 import { cn } from '@/lib/utils'
 
@@ -127,6 +128,8 @@ function ChartTooltipContent({
     labelKey?: string
   }) {
   const { config } = useChart()
+    const locale = useLocale()
+    const numberFormatter = new Intl.NumberFormat(locale)
 
   const tooltipLabel = React.useMemo(() => {
     if (hideLabel || !payload?.length) {
@@ -232,9 +235,11 @@ function ChartTooltipContent({
                         {itemConfig?.label || item.name}
                       </span>
                     </div>
-                    {item.value && (
+                    {item.value !== undefined && item.value !== null && (
                       <span className="text-foreground font-mono font-medium tabular-nums">
-                        {item.value.toLocaleString()}
+                        {typeof item.value === "number"
+                          ? numberFormatter.format(item.value)
+                          : item.value.toLocaleString(locale)}
                       </span>
                     )}
                   </div>

@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Check } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import { Badge } from "./badge";
 import { Button } from "./button";
 import { Card, CardContent, CardHeader, CardTitle } from "./card";
+import { Alert, AlertDescription, AlertTitle } from "./alert";
 import { Empty, EmptyTitle } from "./empty";
 import { Input } from "./input";
 import { Progress } from "./progress";
+import { ResponsiveTableSkeleton } from "./responsive-table-skeleton";
 import { semanticTones } from "./semantic-tones";
 import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableRow, TableSurface } from "./table";
 
@@ -26,6 +29,24 @@ describe("design-system contracts", () => {
     expect(screen.getByText("Completed")).toHaveClass(...semanticTones.success.badge.split(" "));
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
     expect(screen.getByRole("progressbar").firstElementChild).toHaveClass(semanticTones.success.indicator);
+  });
+
+  it.each([
+    ["success", semanticTones.success.alert],
+    ["warning", semanticTones.warning.alert],
+    ["danger", semanticTones.danger.alert],
+  ] as const)("uses the shared semantic surface for %s alerts", (variant, tone) => {
+    render(
+      <Alert variant={variant}>
+        <AlertTitle>Stock status</AlertTitle>
+        <AlertDescription>Review the affected stock.</AlertDescription>
+      </Alert>,
+    );
+
+    expect(screen.getByRole("alert")).toHaveClass(
+      ...tone.split(" "),
+      "*:data-[slot=alert-description]:text-foreground/90",
+    );
   });
 
   it("exposes compact and flexible actions without local geometry overrides", () => {
@@ -49,12 +70,58 @@ describe("design-system contracts", () => {
     const onOpen = vi.fn();
     render(<TableSurface><Table aria-label="Parts"><TableHeader><TableRow><TableHead>Part</TableHead><TableHead numeric>Quantity</TableHead></TableRow></TableHeader><TableBody><TableRow onClick={onOpen}><TableCell>Bearing</TableCell><TableCell numeric>12</TableCell></TableRow><TableEmptyRow colSpan={2}>No more parts</TableEmptyRow></TableBody></Table></TableSurface>);
     expect(screen.getByRole("columnheader", { name: "Quantity" })).toHaveClass("text-right", "tabular-nums");
-    expect(screen.getByRole("cell", { name: "12" })).toHaveClass("text-right", "px-table-cell", "py-2");
+    expect(screen.getByRole("columnheader", { name: "Part" })).toHaveClass("h-12", "font-semibold");
+    expect(screen.getByRole("cell", { name: "12" })).toHaveClass("text-right", "px-table-cell", "py-3");
     expect(screen.getByRole("row", { name: "Bearing 12" })).toHaveClass("h-table-row");
     expect(screen.getByRole("cell", { name: "No more parts" })).toHaveAttribute("colspan", "2");
     fireEvent.click(screen.getByRole("row", { name: "Bearing 12" }));
     expect(onOpen).toHaveBeenCalledOnce();
-    expect(screen.getByRole("table").closest("[data-slot=table-surface]")).toHaveClass("rounded-lg");
+    expect(screen.getByRole("table").closest("[data-slot=table-surface]")).toHaveClass("rounded-xl");
+  });
+
+  it("keeps table rows semantic and exposes record activation through a named button", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    render(
+      <Table>
+        <TableBody>
+          <TableRow>
+            <TableCell>
+              <Button onClick={onEdit}>Edit equipment</Button>
+            </TableCell>
+            <TableCell>
+              <Button aria-label="Row actions">Actions</Button>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+
+    const row = screen.getByRole("row", { name: /Edit equipment Actions/ });
+    expect(row).not.toHaveAttribute("tabindex");
+
+    fireEvent.click(screen.getByRole("button", { name: "Row actions" }));
+    expect(onEdit).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: "Edit equipment" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onEdit).toHaveBeenCalledOnce();
+  });
+
+  it("keeps table loading skeletons aligned to the responsive table/list threshold", () => {
+    const { container } = render(
+      <ResponsiveTableSkeleton label="Loading workers" columns={6} />,
+    );
+
+    expect(
+      screen.getByRole("status", { name: "Loading workers" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("ul")).toHaveClass("@5xl/page:hidden");
+    expect(container.querySelector('div[aria-hidden="true"]')).toHaveClass(
+      "hidden",
+      "@5xl/page:block",
+    );
+    expect(container.querySelectorAll("thead th")).toHaveLength(6);
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(5);
   });
 
   it("distinguishes page and inline empty states without ad-hoc styling", () => {

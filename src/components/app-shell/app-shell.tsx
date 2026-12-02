@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { MapPin } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { toast } from "sonner";
 import LanguageSwitcher from "@/components/language-switcher";
@@ -67,6 +66,12 @@ export function AppShell({
   return (
     <MotionConfig reducedMotion="user">
       <SidebarProvider defaultOpen={defaultSidebarOpen} className="h-svh">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:ring-2 focus:ring-ring"
+        >
+          {t("skipToContent")}
+        </a>
         <AppSidebar
           user={user}
           canManageMembers={canManageMembers}
@@ -82,25 +87,26 @@ export function AppShell({
           <header className="@container/shell flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-page sm:px-page-desktop">
             <SidebarTrigger aria-label={t("toggleSidebar")} />
             <Separator orientation="vertical" className="h-5" />
-            {tenantContexts.length > 1 ? (
-              <TenantContextSelector
-                options={tenantContexts}
-                selectedSiteId={selectedSiteId}
-                label={t("switchContext")}
-                displaySelectedOrganizationName={false}
-                className="w-28 shrink-0 sm:w-40"
-              />
-            ) : (
-              <div className="flex h-control min-w-0 max-w-32 items-center gap-1.5 rounded-md border border-border-subtle bg-card px-2 text-sm font-medium sm:max-w-44">
-                <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="truncate">
-                  {selected?.siteName ?? t("noContext")}
-                </span>
-              </div>
-            )}
-            {current && (
-              <Breadcrumb className="min-w-0 flex-1">
-                <BreadcrumbList className="flex-nowrap">
+            <Breadcrumb className="min-w-0 flex-1">
+              <BreadcrumbList className="min-w-0 flex-nowrap">
+                <BreadcrumbItem className="min-w-0 max-w-[min(14rem,45%)]">
+                  {tenantContexts.length > 1 ? (
+                    <TenantContextSelector
+                      options={tenantContexts}
+                      selectedSiteId={selectedSiteId}
+                      label={t("switchContext")}
+                      displaySelectedOrganizationName={false}
+                      className="w-fit min-w-0 max-w-full"
+                    />
+                  ) : (
+                    <span className="block min-w-0 truncate text-foreground">
+                      {selected?.siteName ?? t("noContext")}
+                    </span>
+                  )}
+                </BreadcrumbItem>
+                {current && (
+                  <>
+                    <BreadcrumbSeparator />
                   <BreadcrumbItem className="hidden sm:inline-flex">
                     {t(`groups.${current.group.id}`)}
                   </BreadcrumbItem>
@@ -110,16 +116,23 @@ export function AppShell({
                       {t(`items.${current.item.id}`)}
                     </BreadcrumbPage>
                   </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            )}
+                  </>
+                )}
+              </BreadcrumbList>
+            </Breadcrumb>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
               <MaintenanceSearch />
               <LanguageSwitcher />
               <ThemeToggle />
             </div>
           </header>
-          <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+          <div
+            id="main-content"
+            tabIndex={-1}
+            className="min-h-0 flex-1 overflow-auto scroll-mt-14"
+          >
+            {children}
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </MotionConfig>

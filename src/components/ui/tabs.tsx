@@ -82,7 +82,7 @@ function TabsTrigger({
       value={value}
       data-slot="tabs-trigger"
       className={cn(
-        'relative inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-control-inner border px-3 py-1 text-sm leading-5 font-medium tracking-ui whitespace-nowrap focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
+        'relative inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-control-inner border px-3 py-1 text-sm leading-5 font-medium tracking-ui whitespace-nowrap focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
         animated
           ? 'border-transparent text-muted-foreground transition-[color] duration-150 ease-motion-out'
           : 'border-transparent text-muted-foreground transition-none data-[state=active]:border-input data-[state=active]:bg-background data-[state=active]:shadow-sm',
@@ -100,7 +100,7 @@ function TabsTrigger({
           className="pointer-events-none absolute inset-0 rounded-control-inner border border-input bg-background shadow-sm"
         />
       )}
-      <span className="relative z-10">{children}</span>
+      <span className="relative z-10 min-w-0 truncate">{children}</span>
     </TabsPrimitive.Trigger>
   )
 }
