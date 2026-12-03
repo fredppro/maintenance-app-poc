@@ -1,7 +1,6 @@
 "use client";
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { TaskType } from "../../../../prisma/generated/prisma/enums";
 import {
   Alert,
   AlertDescription,
@@ -83,14 +82,11 @@ export function SchedulerDashboard({
   );
   const nextEquipment = equipment.find((item) => item.id === nextMaintenance?.equipmentId);
 
-  const stats = {
+  const statusCounts = {
     scheduled: entries.filter((e) => e.status === "scheduled").length,
     inProgress: entries.filter((e) => e.status === "in-progress").length,
     completed: entries.filter((e) => e.status === "completed").length,
     cancelled: entries.filter((e) => e.status === "cancelled").length,
-    preventive: entries.filter((e) => e.type === TaskType.PREVENTIVE).length,
-    corrective: entries.filter((e) => e.type === TaskType.CORRECTIVE).length,
-    predictive: entries.filter((e) => e.type === TaskType.PREDICTIVE).length,
   };
 
   return (
@@ -213,88 +209,40 @@ export function SchedulerDashboard({
           </Item>
         )}
       </div>
-      <div className="flex min-h-[28rem] shrink-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex min-h-fit shrink-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
         <SchedulerToolbar />
         <Separator />
         <div className="flex min-h-64 flex-1 overflow-hidden">
           <TimelineGrid searchQuery={taskSearch} />
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-3 py-3 text-xs sm:px-4">
-          <div
-            role="group"
-            aria-label={t("stats.taskTypes")}
-            className="flex flex-wrap gap-x-4 gap-y-2"
-          >
-            <span className="sr-only">
-              {t("stats.taskTypes")}
-            </span>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Stat
-                label={t("stats.preventive")}
-                value={stats.preventive}
-                marker="border-info/40 bg-info/20"
-              />
-              <Stat
-                label={t("stats.corrective")}
-                value={stats.corrective}
-                marker="border-chart-4/40 bg-chart-4/20"
-              />
-              <Stat
-                label={t("stats.predictive")}
-                value={stats.predictive}
-                marker="border-warning/40 bg-warning/20"
-              />
-            </div>
-          </div>
-          <Separator
-            orientation="vertical"
-            className="hidden self-center data-[orientation=vertical]:h-4 sm:block"
+        <div
+          role="group"
+          aria-label={t("stats.workStatus")}
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border px-3 py-2.5 text-xs sm:px-4"
+        >
+          <span className="sr-only">
+            {t("stats.workStatus")}
+          </span>
+          <Stat
+            label={t("stats.scheduled")}
+            value={statusCounts.scheduled}
+            marker={getTaskStatusPresentation("scheduled").marker}
           />
-          <div
-            role="group"
-            aria-label={t("stats.workStatus")}
-            className="flex flex-wrap gap-x-4 gap-y-2"
-          >
-            <span className="sr-only">
-              {t("stats.workStatus")}
-            </span>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Stat
-                label={t("stats.scheduled")}
-                value={stats.scheduled}
-                marker={getTaskStatusPresentation("scheduled").marker}
-              />
-              <Stat
-                label={t("stats.inProgress")}
-                value={stats.inProgress}
-                marker={getTaskStatusPresentation("in-progress").marker}
-              />
-              <Stat
-                label={t("stats.completed")}
-                value={stats.completed}
-                marker={getTaskStatusPresentation("completed").marker}
-              />
-              <Stat
-                label={t("stats.cancelled")}
-                value={stats.cancelled}
-                marker={getTaskStatusPresentation("cancelled").marker}
-              />
-            </div>
-          </div>
-          <Separator
-            orientation="vertical"
-            className="hidden self-center data-[orientation=vertical]:h-4 sm:block"
+          <Stat
+            label={t("stats.inProgress")}
+            value={statusCounts.inProgress}
+            marker={getTaskStatusPresentation("in-progress").marker}
           />
-          <div
-            role="group"
-            aria-label={t("stats.assets")}
-            className="flex flex-wrap gap-x-4 gap-y-2"
-          >
-            <span className="sr-only">
-              {t("stats.assets")}
-            </span>
-            <Stat label={t("stats.equipment")} value={equipment.length} />
-          </div>
+          <Stat
+            label={t("stats.completed")}
+            value={statusCounts.completed}
+            marker={getTaskStatusPresentation("completed").marker}
+          />
+          <Stat
+            label={t("stats.cancelled")}
+            value={statusCounts.cancelled}
+            marker={getTaskStatusPresentation("cancelled").marker}
+          />
         </div>
 
       </div>

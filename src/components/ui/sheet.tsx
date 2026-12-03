@@ -66,15 +66,15 @@ function SheetContent({
         data-side={side}
         data-variant={variant}
         className={cn(
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex max-h-dvh flex-col gap-0 overflow-hidden shadow-lg transition-transform duration-150 ease-motion-out data-[state=closed]:duration-150 data-[state=closed]:ease-motion-in data-[state=open]:duration-250',
+          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col gap-0 overflow-hidden shadow-lg transition-transform duration-150 ease-motion-out data-[state=closed]:duration-150 data-[state=closed]:ease-motion-in data-[state=open]:duration-250',
           side === 'right' &&
-          'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-dvh w-full border-l sm:max-w-sm',
+          'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 w-full sm:max-w-sm sm:border-l',
           side === 'left' &&
-          'data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left inset-y-0 left-0 h-dvh w-full border-r sm:max-w-sm',
+          'data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left inset-y-0 left-0 w-full sm:max-w-sm sm:border-r',
           side === 'top' &&
-          'data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top inset-x-0 top-0 h-auto border-b',
+          'data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top inset-x-0 top-0 h-auto max-h-dvh border-b pt-[env(safe-area-inset-top)]',
           side === 'bottom' &&
-          'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t',
+          'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 h-auto max-h-dvh border-t pb-[env(safe-area-inset-bottom)]',
           variant === 'inset' &&
           'sm:max-h-[calc(100dvh-2*var(--sheet-inset))] sm:rounded-sheet sm:border',
           variant === 'inset' && (side === 'right' || side === 'left') &&
@@ -94,7 +94,7 @@ function SheetContent({
             label={closeLabel}
             variant="ghost"
             size="sm"
-            className="absolute top-3 right-3"
+            className="absolute top-[calc(0.75rem+env(safe-area-inset-top))] right-[calc(0.75rem+env(safe-area-inset-right))] sm:top-3 sm:right-3"
           >
             <XIcon />
           </IconButton>
@@ -108,7 +108,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex shrink-0 flex-col gap-2 px-page pb-4 pt-5 sm:px-page-desktop', className)}
+      className={cn('flex shrink-0 flex-col gap-2 px-page pb-4 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-page-desktop sm:pt-5', className)}
       {...props}
     />
   )
@@ -133,7 +133,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('mt-auto flex shrink-0 flex-row flex-wrap items-center justify-end gap-2 px-page py-4 sm:px-page-desktop', className)}
+      className={cn('mt-auto flex shrink-0 flex-row flex-wrap items-center justify-end gap-2 px-page pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-page-desktop sm:py-4', className)}
       {...props}
     />
   )

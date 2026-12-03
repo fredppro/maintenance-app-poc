@@ -65,7 +65,7 @@ export function AppShell({
 
   return (
     <MotionConfig reducedMotion="user">
-      <SidebarProvider defaultOpen={defaultSidebarOpen} className="h-svh">
+      <SidebarProvider defaultOpen={defaultSidebarOpen} className="h-dvh overflow-hidden">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:ring-2 focus:ring-ring"
@@ -83,8 +83,8 @@ export function AppShell({
           }
           onSignOut={signOut}
         />
-        <SidebarInset className="min-h-0 min-w-0">
-          <header className="@container/shell flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-page sm:px-page-desktop">
+        <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+          <header className="@container/shell flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-page pt-[env(safe-area-inset-top)] sm:px-page-desktop">
             <SidebarTrigger aria-label={t("toggleSidebar")} />
             <Separator orientation="vertical" className="h-5" />
             <Breadcrumb className="min-w-0 flex-1">
@@ -129,7 +129,7 @@ export function AppShell({
           <div
             id="main-content"
             tabIndex={-1}
-            className="min-h-0 flex-1 overflow-auto scroll-mt-14"
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-mt-14 pb-[env(safe-area-inset-bottom)]"
           >
             {children}
           </div>

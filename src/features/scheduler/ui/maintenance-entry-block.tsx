@@ -4,6 +4,7 @@ import { MaintenanceEntry, ViewMode } from "../types";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { useDraggable } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -18,11 +19,28 @@ const maintenanceTypes = {
   CORRECTIVE: "corrective",
 } as const;
 
+export interface TimelineEntryDragData {
+  entry: MaintenanceEntry;
+  height?: number;
+}
+
+export function isTimelineEntryDragData(value: unknown): value is TimelineEntryDragData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "entry" in value &&
+    typeof value.entry === "object" &&
+    value.entry !== null &&
+    "id" in value.entry
+  );
+}
+
 interface MaintenanceEntryBlockProps {
   entry: MaintenanceEntry;
   style?: React.CSSProperties;
-  onDragStart: () => void;
+  onDragStart?: () => void;
   isDragging?: boolean;
+  isOverlay?: boolean;
   viewMode?: ViewMode;
   timeZone?: string;
 }
@@ -30,8 +48,8 @@ interface MaintenanceEntryBlockProps {
 export function MaintenanceEntryBlock({
   entry,
   style,
-  onDragStart,
   isDragging,
+  isOverlay = false,
   viewMode = "month",
   timeZone = DEFAULT_ORGANIZATION_TIMEZONE,
 }: MaintenanceEntryBlockProps) {
@@ -44,6 +62,18 @@ export function MaintenanceEntryBlock({
   const rich = height >= 72;
   const expanded = height >= 90;
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    isDragging: dndIsDragging,
+  } = useDraggable({
+    id: entry.id,
+    data: { entry, height } satisfies TimelineEntryDragData,
+    disabled: isOverlay,
+  });
+  const dragging = Boolean(isDragging || dndIsDragging);
 
   const assignedWorkers = entry.assignments?.map((a) => a.worker) || [];
   const firstWorker = assignedWorkers[0];
@@ -73,13 +103,9 @@ export function MaintenanceEntryBlock({
     workerNames || (knownUnassigned ? t("noAssignees") : null),
   ].filter(Boolean).join(" \u00b7 ");
 
-  const handleDragStart = (e: React.DragEvent) => {
-    e.dataTransfer.effectAllowed = "move";
-    onDragStart();
-  };
-
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (dragging || isOverlay) return;
     setDetailsOpen(true);
   };
 
@@ -97,25 +123,30 @@ export function MaintenanceEntryBlock({
   return (
     <>
       <Button
+        ref={isOverlay ? undefined : setNodeRef}
+        {...(isOverlay ? {} : attributes)}
+        {...(isOverlay ? {} : listeners)}
+        aria-describedby={undefined}
         type="button"
         variant="outline"
         data-maintenance-status={entry.status}
         data-density={viewMode === "day" || weekly ? "comfortable" : "compact"}
+        data-dragging={dragging ? "true" : undefined}
         aria-label={t("openTask", {
           title: entry.title,
           status: statusLabel,
         })}
         aria-description={description}
         title={`${entry.title} \u00b7 ${statusLabel} \u00b7 ${description}`}
-        draggable
-        onDragStart={handleDragStart}
         onClick={handleClick}
         style={style}
         className={cn(
-          "group @container/task h-auto min-w-0 flex-col items-stretch justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-1 text-left font-normal whitespace-nowrap shadow-none select-none [&_[data-icon]]:size-4",
-          "cursor-grab active:cursor-grabbing pointer-coarse:cursor-pointer",
+          "group @container/task flex h-auto min-w-0 flex-col items-stretch justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-1 text-left font-normal whitespace-nowrap shadow-none select-none [-webkit-touch-callout:none] [&_[data-icon]]:size-4",
+          isOverlay
+            ? "pointer-events-none h-full w-full cursor-grabbing shadow-lg ring-2 ring-ring/50"
+            : "z-[1] cursor-grab active:cursor-grabbing",
           status.surface,
-          isDragging && "opacity-50",
+          dragging && !isOverlay && "opacity-40",
         )}
       >
         {rich && (
@@ -242,11 +273,13 @@ export function MaintenanceEntryBlock({
         </span>
       </Button>
 
-      <EditEntryDialog
-        entry={entry}
-        open={detailsOpen}
-        onOpenChange={setDetailsOpen}
-      />
+      {!isOverlay && (
+        <EditEntryDialog
+          entry={entry}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+        />
+      )}
     </>
   );
 }

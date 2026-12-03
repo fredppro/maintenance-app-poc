@@ -66,7 +66,15 @@ describe("AppShell global search", () => {
     );
     await user.tab();
     expect(skipLink).toHaveFocus();
-    expect(header).toHaveClass("@container/shell", "px-page", "sm:px-page-desktop");
+    expect(header).toHaveClass(
+      "@container/shell",
+      "px-page",
+      "sm:px-page-desktop",
+      "pt-[env(safe-area-inset-top)]",
+    );
+    const mainContent = document.getElementById("main-content");
+    expect(mainContent).toHaveClass("overflow-y-auto", "overscroll-y-contain");
+    expect(header.closest("[data-slot=sidebar-wrapper]")).toHaveClass("h-dvh", "overflow-hidden");
     const search = within(header).getByRole("button", { name: /^Search\b/ });
     const searchContainer = search.parentElement!;
     const language = within(header).getByRole("button", { name: "Change language" });

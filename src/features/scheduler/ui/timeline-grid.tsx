@@ -15,7 +15,7 @@ import {
   deleteEquipment as dbDeleteEquipment,
   moveTask as dbMoveTask,
 } from "../server/actions";
-import { Equipment, MaintenanceEntry } from "../types";
+import { Equipment } from "../types";
 import { useSchedulerStore } from "../store/scheduler-provider";
 import { cn } from "@/lib/utils";
 import {
@@ -36,21 +36,44 @@ import {
 import { format } from "date-fns";
 import { toZonedCalendarDate } from "@/lib/time-zone";
 import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
   Box,
   CalendarDays,
   Plus,
 } from "lucide-react";
 import { useLocale, useNow, useTranslations } from "next-intl";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { AddEntryDialog } from "./add-entry-dialog";
 import { EquipmentRowLabel } from "./equipment-row-label";
 import { EquipmentDialog } from "./equipment-dialog";
-import { MaintenanceEntryBlock } from "./maintenance-entry-block";
+import {
+  isTimelineEntryDragData,
+  MaintenanceEntryBlock,
+  type TimelineEntryDragData,
+} from "./maintenance-entry-block";
 import { getTaskDisplayEnd } from "../utils/schedule";
 import { searchSchedule } from "../utils/search-schedule";
-import { TimelineSlotCell, TimelineSlotHeader, timelineSlotSurface } from "./timeline-slot";
+import {
+  isTimelineSlotDropData,
+  TimelineSlotCell,
+  TimelineSlotHeader,
+  timelineSlotSurface,
+} from "./timeline-slot";
 import { resolveTimelineZoom } from "../utils/timeline-zoom";
+
+const emptySubscribe = () => () => {};
 
 function layoutWidth(element: HTMLElement) {
   return element.getBoundingClientRect().width || element.clientWidth;
@@ -81,13 +104,15 @@ export function TimelineGrid({
   const moveEntry = useSchedulerStore((state) => state.moveEntry);
   const replaceEntry = useSchedulerStore((state) => state.replaceEntry);
 
-  const [draggedEntry, setDraggedEntry] = useState<MaintenanceEntry | null>(
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const dndId = useId();
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
+  const [activeDrag, setActiveDrag] = useState<TimelineEntryDragData | null>(
     null,
   );
-  const [dragOverCell, setDragOverCell] = useState<{
-    date: Date;
-    equipmentId: string;
-  } | null>(null);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [selectedCell, setSelectedCell] = useState<{
     date: Date;
@@ -277,43 +302,57 @@ export function TimelineGrid({
     }
   };
 
-  const handleDragStart = (entry: MaintenanceEntry) => {
-    setDraggedEntry(entry);
-  };
-
-  const handleDragOver = (
-    e: React.DragEvent,
-    date: Date,
-    equipmentId: string,
-  ) => {
-    e.preventDefault();
-    setDragOverCell({ date, equipmentId });
-  };
-
-  const handleDragLeave = () => {
-    setDragOverCell(null);
-  };
-
-  const handleDrop = async (date: Date, equipmentId: string) => {
-    if (draggedEntry) {
-      const previousEntries = entries;
-      moveEntry(draggedEntry.id, date, equipmentId);
-
-      try {
-        const updatedTask = await dbMoveTask(
-          draggedEntry.id,
-          date,
-          equipmentId,
-        );
-        replaceEntry(draggedEntry.id, updatedTask);
-      } catch (error) {
-        setEntries(previousEntries);
-        console.error("Failed to move task:", error);
-        toast.error(t("failedMoveTask"));
-      }
+  const handleDragStart = (event: DragStartEvent) => {
+    const activeData = event.active.data.current;
+    if (isTimelineEntryDragData(activeData)) {
+      setActiveDrag({
+        entry: activeData.entry,
+        height: activeData.height ?? event.active.rect.current.initial?.height ?? undefined,
+      });
+      return;
     }
-    setDraggedEntry(null);
-    setDragOverCell(null);
+    const entry = entries.find((item) => item.id === String(event.active.id));
+    setActiveDrag(
+      entry
+        ? { entry, height: event.active.rect.current.initial?.height ?? undefined }
+        : null,
+    );
+  };
+
+  const handleDragCancel = () => {
+    setActiveDrag(null);
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const activeData = event.active.data.current;
+    const entry = isTimelineEntryDragData(activeData)
+      ? activeData.entry
+      : activeDrag?.entry;
+    const overData = event.over?.data.current;
+
+    setActiveDrag(null);
+
+    if (!entry || !isTimelineSlotDropData(overData)) return;
+
+    const { date, equipmentId } = overData;
+    if (
+      entry.equipmentId === equipmentId &&
+      isSameSlot(new Date(entry.startTime), date, viewMode, timeZone)
+    ) {
+      return;
+    }
+
+    const previousEntries = entries;
+    moveEntry(entry.id, date, equipmentId);
+
+    try {
+      const updatedTask = await dbMoveTask(entry.id, date, equipmentId);
+      replaceEntry(entry.id, updatedTask);
+    } catch (error) {
+      setEntries(previousEntries);
+      console.error("Failed to move task:", error);
+      toast.error(t("failedMoveTask"));
+    }
   };
 
   const handleEditEquip = (equip: Equipment) => {
@@ -380,7 +419,15 @@ export function TimelineGrid({
   const showClock = viewMode === "day" && currentTimePosition !== null;
 
   return (
-    <>
+    <DndContext
+      id={dndId}
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      autoScroll={{ layoutShiftCompensation: false }}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
       <div
         ref={gridRef}
         data-slot="timeline-scroll"
@@ -505,15 +552,11 @@ export function TimelineGrid({
                     {/* Timeline cells */}
                     <div className="relative isolate flex flex-1 overflow-hidden" style={axisStyle}>
                       {timeSlots.map((slot, slotIdx) => {
-                        const isDragOver =
-                          dragOverCell &&
-                          dragOverCell.equipmentId === equip.id &&
-                          isSameSlot(dragOverCell.date, slot, viewMode, timeZone);
-
                         return (
                           <TimelineSlotCell
                             state={slotStates[slotIdx]}
-                            dragOver={Boolean(isDragOver)}
+                            date={slot}
+                            equipmentId={equip.id}
                             occupied={processedEntries.some(({ startIdx, endIdx }) =>
                               slotIdx >= startIdx && slotIdx < endIdx)}
                             aria-label={t("addEntryAt", {
@@ -544,11 +587,6 @@ export function TimelineGrid({
                             )}
                             style={{ ...cellStyle, height: `${rowHeight}px` }}
                             onClick={() => handleCellClick(slot, equip.id)}
-                            onDragOver={(e) =>
-                              handleDragOver(e, slot, equip.id)
-                            }
-                            onDragLeave={handleDragLeave}
-                            onDrop={() => handleDrop(slot, equip.id)}
                           />
                         );
                       })}
@@ -576,8 +614,7 @@ export function TimelineGrid({
                                     ? rowHeight - density.padding * 2
                                     : density.entryHeight,
                                 }}
-                                onDragStart={() => handleDragStart(entry)}
-                                isDragging={draggedEntry?.id === entry.id}
+                                isDragging={activeDrag?.entry.id === entry.id}
                               />
                             );
                           },
@@ -678,12 +715,28 @@ export function TimelineGrid({
         </div>
       </div>
 
+      {isClient &&
+        createPortal(
+          <DragOverlay dropAnimation={null} zIndex={50}>
+            {activeDrag ? (
+              <MaintenanceEntryBlock
+                entry={activeDrag.entry}
+                viewMode={viewMode}
+                timeZone={timeZone}
+                isOverlay
+                style={activeDrag.height ? { height: activeDrag.height } : undefined}
+              />
+            ) : null}
+          </DragOverlay>,
+          document.body,
+        )}
+
       <AddEntryDialog
         open={addDialogOpen}
         onOpenChange={setAddDialogOpen}
         selectedCell={selectedCell}
       />
-    </>
+    </DndContext>
   );
 }
 

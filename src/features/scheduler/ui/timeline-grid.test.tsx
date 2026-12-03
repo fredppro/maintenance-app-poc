@@ -366,7 +366,7 @@ describe("scheduler calendar refinement", () => {
 
   it.each(["day", "week", "month", "year"] as const)("keeps %s empty feedback below the rows without grid or cursor extensions", (viewMode) => {
     const { container } = renderTimeline({ viewMode, entries: [] });
-    const empty = screen.getByRole("status");
+    const empty = within(container.querySelector("[data-slot=timeline-scroll]")!).getByRole("status");
     const feedback = empty.parentElement!;
     expect(empty).toHaveClass("w-full", "min-w-0");
     expect(empty).toHaveAttribute("data-size", "sm");
@@ -468,17 +468,48 @@ describe("scheduler calendar refinement", () => {
     expect(screen.getByRole("button", { name: /Open Inspect motor/ })).toBeInTheDocument();
   });
 
-  it.each([50, 100, 200] as const)("keeps editing and drag rescheduling intact at %i%%", async (zoomLevel) => {
+  function mockCellRectangles(container: HTMLElement) {
+    const cellElements = cells(container);
+    const slotCount = container.querySelectorAll("[data-slot=timeline-slot-header]").length;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const cellIdx = cellElements.indexOf(this);
+      if (cellIdx !== -1) {
+        const row = Math.floor(cellIdx / slotCount);
+        const col = cellIdx % slotCount;
+        return new DOMRect(200 + col * 100, 64 + row * 80, 100, 80);
+      }
+      if (this.getAttribute("aria-roledescription") === "draggable") {
+        return new DOMRect(404, 68, 92, 72);
+      }
+      if (this.dataset.slot === "timeline-corner") return new DOMRect(0, 0, 200, 64);
+      if (this.dataset.slot === "timeline-axis") return new DOMRect(200, 0, slotCount * 100, 64);
+      if (this.dataset.slot === "timeline-scroll") return new DOMRect(0, 0, 1000, 600);
+      return new DOMRect();
+    });
+  }
+
+  it.each([50, 100, 200] as const)("keeps editing and mouse drag rescheduling intact at %i%%", async (zoomLevel) => {
     const destination = new Date("2026-10-08T00:00:00Z");
     server.moveTask.mockResolvedValue({ ...task, startTime: destination, endTime: new Date("2026-10-08T02:00:00Z"), equipmentId: "press" });
     const { container } = renderTimeline({ zoomLevel, equipment: [equipment, { ...equipment, id: "press", name: "Hydraulic press" }] });
+    mockCellRectangles(container);
     const button = screen.getByRole("button", { name: /Open Inspect motor/ });
     fireEvent.click(button);
     expect(screen.getByRole("dialog", { name: task.title })).toBeInTheDocument();
-    const dataTransfer = { effectAllowed: "" };
-    fireEvent.dragStart(button, { dataTransfer });
-    fireEvent.dragOver(cells(container)[10], { dataTransfer });
-    await act(async () => fireEvent.drop(cells(container)[10], { dataTransfer }));
+    // Cell 10 is row 1 (press), col 3 (2026-10-08): x=550, y=184
+    act(() => {
+      fireEvent.mouseDown(button, { button: 0, clientX: 450, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 460, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 550, clientY: 184, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(document, { clientX: 550, clientY: 184 });
+      vi.advanceTimersByTime(60);
+    });
     expect(server.moveTask).toHaveBeenCalledExactlyOnceWith("inspection", destination, "press");
     const moved = screen.getByRole("button", { name: /Open Inspect motor/ });
     expect(moved).toHaveAttribute("data-maintenance-status", "scheduled");
@@ -486,15 +517,106 @@ describe("scheduler calendar refinement", () => {
     expect(moved).toHaveAccessibleDescription(/Scheduled duration: 2h/);
   });
 
+  it("supports touch long-press drag across equipment and dates without hijacking immediate touch scrolling", async () => {
+    const destination = new Date("2026-10-08T00:00:00Z");
+    server.moveTask.mockResolvedValue({ ...task, startTime: destination, endTime: new Date("2026-10-08T02:00:00Z"), equipmentId: "press" });
+    const { container } = renderTimeline({ equipment: [equipment, { ...equipment, id: "press", name: "Hydraulic press" }] });
+    mockCellRectangles(container);
+    const button = screen.getByRole("button", { name: /Open Inspect motor/ });
+    const touch = (x: number, y: number) => ({ identifier: 1, clientX: x, clientY: y, target: button });
+
+    // Immediate swipe (> 8px before 250ms) must cancel drag activation so 2-axis scrolling works
+    act(() => {
+      fireEvent.touchStart(button, { touches: [touch(450, 100)] });
+      fireEvent.touchMove(button, { touches: [touch(470, 100)] });
+      vi.advanceTimersByTime(300);
+      fireEvent.touchEnd(button, { touches: [], changedTouches: [touch(550, 184)] });
+      vi.advanceTimersByTime(60);
+    });
+    expect(server.moveTask).not.toHaveBeenCalled();
+
+    // Long-press (250ms hold) then diagonal drag to row 1 (press), col 3 (2026-10-08)
+    act(() => {
+      fireEvent.touchStart(button, { touches: [touch(450, 100)] });
+      vi.advanceTimersByTime(300);
+    });
+    act(() => {
+      fireEvent.touchMove(button, { touches: [touch(550, 184)] });
+      vi.advanceTimersByTime(50);
+    });
+    await act(async () => {
+      fireEvent.touchEnd(button, { touches: [], changedTouches: [touch(550, 184)] });
+      vi.advanceTimersByTime(60);
+    });
+    expect(server.moveTask).toHaveBeenCalledExactlyOnceWith("inspection", destination, "press");
+  });
+
+  it("cancels cleanly when a drag ends outside droppable cells", async () => {
+    const { container } = renderTimeline();
+    mockCellRectangles(container);
+    const button = screen.getByRole("button", { name: /Open Inspect motor/ });
+    const original = button.getAttribute("style");
+    act(() => {
+      fireEvent.mouseDown(button, { button: 0, clientX: 450, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 460, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 10, clientY: 10, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(document, { clientX: 10, clientY: 10 });
+      vi.advanceTimersByTime(60);
+    });
+    expect(server.moveTask).not.toHaveBeenCalled();
+    expect(button.getAttribute("style")).toBe(original);
+    expect(button).not.toHaveAttribute("data-dragging");
+  });
+
+  it("ignores a no-op drop onto the entry's current equipment and slot", async () => {
+    const { container } = renderTimeline();
+    mockCellRectangles(container);
+    const button = screen.getByRole("button", { name: /Open Inspect motor/ });
+    // Cell 2 is row 0 (lathe), col 2 (2026-10-07): x=450, y=100
+    act(() => {
+      fireEvent.mouseDown(button, { button: 0, clientX: 450, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 460, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 450, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(document, { clientX: 450, clientY: 100 });
+      vi.advanceTimersByTime(60);
+    });
+    expect(server.moveTask).not.toHaveBeenCalled();
+  });
+
   it("rolls back a failed drag and reports the error", async () => {
     const failure = new Error("Move rejected");
     server.moveTask.mockRejectedValue(failure);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { container } = renderTimeline();
+    mockCellRectangles(container);
     const button = screen.getByRole("button", { name: /Open Inspect motor/ });
     const original = button.getAttribute("style");
-    fireEvent.dragStart(button, { dataTransfer: { effectAllowed: "" } });
-    await act(async () => fireEvent.drop(cells(container)[4]));
+    // Cell 4 is row 0 (lathe), col 4: x=650, y=100
+    act(() => {
+      fireEvent.mouseDown(button, { button: 0, clientX: 450, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 460, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    act(() => {
+      fireEvent.mouseMove(document, { clientX: 650, clientY: 100, buttons: 1 });
+      vi.advanceTimersByTime(50);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(document, { clientX: 650, clientY: 100 });
+      vi.advanceTimersByTime(60);
+    });
     expect(server.error).toHaveBeenCalledWith("Failed to move task");
     expect(error).toHaveBeenCalledWith("Failed to move task:", failure);
     expect(button.getAttribute("style")).toBe(original);

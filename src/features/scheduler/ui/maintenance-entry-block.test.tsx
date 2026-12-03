@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -301,25 +301,23 @@ describe("maintenance status presentation", () => {
     expect(presentation.surface).not.toContain("bg-primary");
   });
 
-  it("preserves keyboard opening, drag behavior and timeline sizing", async () => {
+  it("preserves keyboard opening, touch-compatible drag attributes and timeline sizing", async () => {
     const user = userEvent.setup();
-    const onDragStart = vi.fn();
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
         <MaintenanceEntryBlock
-          entry={task} onDragStart={onDragStart}
+          entry={task}
           style={{ position: "absolute", left: "10%", width: "20%", height: 40 }}
         />
       </NextIntlClientProvider>,
     );
     const button = screen.getByRole("button");
     expect(button).toHaveAttribute("data-slot", "button");
-    expect(button).toHaveAttribute("draggable", "true");
+    expect(button).not.toHaveAttribute("draggable");
+    expect(button).toHaveAttribute("aria-roledescription", "draggable");
+    expect(button).toHaveClass("select-none", "[-webkit-touch-callout:none]");
+    expect(button).not.toHaveClass("touch-none");
     expect(button).toHaveStyle({ left: "10%", width: "20%", height: "40px" });
-    const dataTransfer = { effectAllowed: "" };
-    fireEvent.dragStart(button, { dataTransfer });
-    expect(onDragStart).toHaveBeenCalledOnce();
-    expect(dataTransfer.effectAllowed).toBe("move");
     button.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
