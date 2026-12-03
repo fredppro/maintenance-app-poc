@@ -37,11 +37,11 @@ export function EquipmentRowLabel({
     <div
       className={cn(
         className,
-        "group/equipment-label sticky left-0 z-10 flex items-center justify-between border-r border-border bg-card px-2 py-1.5",
+        "group/equipment-label sticky left-0 z-10 flex items-center justify-between gap-1 border-r border-border bg-card px-2 py-1.5",
       )}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="relative">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="relative shrink-0">
           <EquipmentThumbnail imageFileId={equipment.imageFileId} size="sm" />
           <div
             className={cn(
@@ -55,23 +55,32 @@ export function EquipmentRowLabel({
             }
           />
         </div>
-        <div className="min-w-0">
-          <div className="max-w-[9rem] truncate text-sm font-medium text-foreground">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div
+            className="truncate text-sm leading-tight font-medium text-foreground"
+            title={equipment.name}
+          >
             {equipment.name}
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {locationLabel && (
-              <span className="max-w-[7rem] truncate" title={locationLabel}>
-                {locationLabel}
-              </span>
-            )}
-            {locationLabel && pendingCount > 0 && <span>•</span>}
-            {pendingCount > 0 && (
-              <span className="font-medium text-primary-text">
-                {pendingCount} {pendingCount !== 1 ? t("tasks") : t("task")}
-              </span>
-            )}
-          </div>
+          {(locationLabel || pendingCount > 0) && (
+            <div className="flex min-w-0 flex-col items-start gap-0.5 text-xs leading-tight text-muted-foreground md:flex-row md:items-center md:gap-1.5">
+              {locationLabel && (
+                <span className="max-w-full truncate md:min-w-0" title={locationLabel}>
+                  {locationLabel}
+                </span>
+              )}
+              {locationLabel && pendingCount > 0 && (
+                <span aria-hidden="true" className="hidden shrink-0 md:inline">
+                  •
+                </span>
+              )}
+              {pendingCount > 0 && (
+                <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-primary-text">
+                  {pendingCount} {pendingCount !== 1 ? t("tasks") : t("task")}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -80,7 +89,7 @@ export function EquipmentRowLabel({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="opacity-0 transition-opacity group-hover/equipment-label:opacity-100 group-focus-within/equipment-label:opacity-100"
+            className="shrink-0 opacity-0 transition-opacity group-hover/equipment-label:opacity-100 group-focus-within/equipment-label:opacity-100 pointer-coarse:opacity-100"
             aria-label={t("equipmentActions", { equipment: equipment.name })}
           >
             <MoreVertical />

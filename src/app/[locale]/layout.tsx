@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { localeSchema } from "@/i18n/locale";
 import "@/styles/globals.css";
 import { Analytics } from "@vercel/analytics/next";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -13,6 +13,12 @@ import type { AppLocale } from "@/i18n/locale";
 // Registers the "Geist" and "Geist Mono" @font-face rules that --font-sans/--font-mono in globals.css name.
 export const geist = Geist({ subsets: ["latin"] });
 export const geistMono = Geist_Mono({ subsets: ["latin"], preload: false });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export async function generateMetadata({
   params,

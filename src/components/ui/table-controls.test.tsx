@@ -50,6 +50,13 @@ describe("TableControlSelect", () => {
       "@md/page:min-w-36",
     );
     expect(trigger.querySelector('[data-icon="inline-start"]')).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("title", "Needs reorder");
+    expect(trigger).toHaveClass(
+      "*:data-[slot=select-value]:block",
+      "*:data-[slot=select-value]:min-w-0",
+      "*:data-[slot=select-value]:truncate",
+    );
+    expect(trigger).not.toHaveClass("*:data-[slot=select-value]:flex");
   });
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentProps } from "react";
+import { useDroppable } from "@dnd-kit/core";
 import { format } from "date-fns";
 import { Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -93,19 +94,43 @@ export function TimelineSlotHeader({
   );
 }
 
+export interface TimelineSlotDropData {
+  date: Date;
+  equipmentId: string;
+}
+
+export function isTimelineSlotDropData(value: unknown): value is TimelineSlotDropData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "date" in value &&
+    "equipmentId" in value &&
+    value.date instanceof Date &&
+    typeof value.equipmentId === "string"
+  );
+}
+
 export function TimelineSlotCell({
   state,
-  dragOver,
   occupied,
+  date,
+  equipmentId,
   className,
   ...props
 }: Omit<ComponentProps<typeof Button>, "children"> & {
   state: SlotState;
-  dragOver: boolean;
   occupied: boolean;
+  date: Date;
+  equipmentId: string;
 }) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: `${equipmentId}::${date.toISOString()}`,
+    data: { date, equipmentId } satisfies TimelineSlotDropData,
+  });
+
   return (
     <Button
+      ref={setNodeRef}
       {...props}
       type="button"
       variant="ghost"
@@ -113,11 +138,12 @@ export function TimelineSlotCell({
       data-slot="timeline-slot-cell"
       data-current={state.current}
       data-weekend={state.weekend}
+      data-drag-over={isOver ? "true" : undefined}
       className={cn(
         "group/cell relative min-h-0 flex-1 cursor-pointer rounded-none border-0 border-r p-0 text-left active:bg-accent focus-visible:z-10 focus-visible:ring-inset",
         timelineSlotSurface(state),
         state.current ? "hover:bg-primary-muted/10" : state.weekend ? "hover:bg-muted/15" : "hover:bg-transparent",
-        dragOver && "bg-accent ring-2 ring-inset ring-ring",
+        isOver && "bg-accent ring-2 ring-inset ring-ring",
         className,
       )}
     >

@@ -59,10 +59,13 @@ export function TableControlSelect({
   icon: LucideIcon;
   active?: boolean;
 }) {
+  const selectedLabel = options.find((option) => option.value === value)?.label;
+
   return (
     <Select value={value} onValueChange={onValueChange}>
       <SelectTrigger
         aria-label={label}
+        title={selectedLabel}
         data-active={active ? "true" : undefined}
         size="sm"
         className={cn(

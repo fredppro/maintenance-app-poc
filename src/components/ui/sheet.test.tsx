@@ -51,8 +51,29 @@ describe("shared sheet contract", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "Navigation" });
     expect(dialog).toHaveAttribute("data-variant", "default");
-    expect(dialog).toHaveClass("inset-y-0", "left-0", "h-dvh");
-    expect(dialog).not.toHaveClass("sm:rounded-sheet", "sm:inset-y-sheet-inset");
+    expect(dialog).toHaveClass("inset-y-0", "left-0");
+    expect(dialog).not.toHaveClass("h-dvh", "max-h-dvh", "sm:rounded-sheet", "sm:inset-y-sheet-inset");
+  });
+
+  it("applies safe-area insets to full-screen mobile sheet headers, footers and close buttons", () => {
+    render(
+      <Sheet defaultOpen>
+        <SheetContent side="right">
+          <SheetHeader>
+            <SheetTitle>Edit task</SheetTitle>
+            <SheetDescription>Update task details.</SheetDescription>
+          </SheetHeader>
+          <SheetBody>Fields</SheetBody>
+          <SheetFooter><button>Save</button></SheetFooter>
+        </SheetContent>
+      </Sheet>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Edit task" });
+    expect(dialog).toHaveClass("inset-y-0", "right-0", "w-full");
+    expect(dialog).not.toHaveClass("h-dvh", "max-h-dvh");
+    expect(dialog.querySelector("[data-slot=sheet-header]")).toHaveClass("pt-[calc(1.25rem+env(safe-area-inset-top))]");
+    expect(dialog.querySelector("[data-slot=sheet-footer]")).toHaveClass("pb-[calc(1rem+env(safe-area-inset-bottom))]");
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveClass("top-[calc(0.75rem+env(safe-area-inset-top))]");
   });
 
   it("supports a scrolling native form without an extra wrapper or losing submission", async () => {
